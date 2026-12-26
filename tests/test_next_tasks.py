@@ -1,5 +1,7 @@
-"""suite/next.json: the ranked tasks that wait for the next suite version (issues #215 and #218)."""
+"""suite/next.json: the ranked tasks that wait for the next suite version (issues #215 and #218), and the 1x
+budgets and first records of the v0.1 tasks, which stay ranked (issue #240)."""
 
+import copy
 import importlib.util
 import json
 import pathlib
@@ -8,7 +10,9 @@ import sys
 import pytest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "baselines"))
+sys.path[:0] = [str(ROOT / "baselines"), str(ROOT / "evaluator")]
+import categories  # noqa: E402
+
 # Loaded by path: site/build.py is also imported as "build" by the site tests.
 _spec = importlib.util.spec_from_file_location("suite_build", ROOT / "suite" / "build.py")
 build = importlib.util.module_from_spec(_spec)
@@ -19,6 +23,21 @@ SUITE = json.loads((ROOT / "suite" / "suite.json").read_text())
 MANIFEST = ROOT / "suite" / "NEXT_MANIFEST.json"
 PINNED = json.loads(MANIFEST.read_text())
 NAMES = {t["id"].rsplit("-", 2)[0] for t in NEXT["tasks"]}
+KEPT = set(SUITE["shots_per_basis"])  # the v0.1 tasks
+
+
+def switched():
+    """(suite.json, board/leaders.json's entries) as the switch to v0.2 would leave them: next.json merged in."""
+    suite = copy.deepcopy(SUITE)
+    suite.update(version=NEXT["version"], tasks=SUITE["tasks"] + NEXT["tasks"],
+                 time_categories=copy.deepcopy(NEXT["time_categories"]))
+    for k in ("shots_per_basis", "cap_seconds"):
+        assert not set(NEXT[k]) & KEPT  # a v0.1 budget never changes
+        suite[k].update(NEXT[k])
+    leaders = json.loads((ROOT / "board" / "leaders.json").read_text())["leaders"]
+    proposed = {f"{n}|initial": {"decoder": f"baselines:{b}"} for n, b in NEXT["baselines"].items()}
+    assert not set(proposed) & set(leaders)
+    return suite, {**leaders, **proposed}
 
 
 def test_the_manifest_pins_exactly_the_tasks_from_the_suites_source():
@@ -64,11 +83,34 @@ def test_each_category_has_a_budget_cap_and_baseline_for_its_tasks():
     assert set(NEXT["time_categories"]) == {"1x"}
     ten, one = NEXT, NEXT["time_categories"]["1x"]
     assert set(ten["shots_per_basis"]) == set(ten["cap_seconds"]) == NAMES - only
-    assert set(one["shots_per_basis"]) == set(one["cap_seconds"]) == NAMES
+    assert set(one["shots_per_basis"]) == set(one["cap_seconds"]) == NAMES | KEPT
     # Under 650 per basis, the calibration (300 at least) and the decode do not fit in one 1x job.
     assert min(one["shots_per_basis"].values()) >= 650
-    assert set(NEXT["baselines"]) == (NAMES - only) | {f"{n}.1x" for n in NAMES}
+    assert set(NEXT["baselines"]) == (NAMES - only) | {f"{n}.1x" for n in NAMES | KEPT}
     assert all(isinstance(getattr(baselines, b), baselines.sinter.Decoder) for b in NEXT["baselines"].values())
+
+
+def test_after_the_switch_every_ranked_name_has_what_an_official_run_asks_for():
+    """evaluator/official.py's prepare refuses a run on a ranked name without a budget, a cap or a first record."""
+    suite, leaders = switched()
+    ranked = categories.ranked(suite)
+    assert KEPT | {f"{n}.1x" for n in KEPT} <= set(ranked)  # the v0.1 tasks are ranked in both categories
+    for name in ranked:
+        assert None not in categories.budget(suite, name) and f"{name}|initial" in leaders, name
+    assert {k.removesuffix("|initial") for k in leaders} == set(ranked)
+    for name in KEPT:
+        assert categories.budget(suite, name) == categories.budget(SUITE, name)
+    assert set(categories.ranked(SUITE)) == KEPT  # and v0.1 itself still has one category
+
+
+def test_the_1x_budgets_of_the_v01_tasks_follow_from_the_measured_times():
+    """What serial BP+LSD-0 decodes in 6,000 s, both bases together, at the median official job's rate."""
+    one, measured = NEXT["time_categories"]["1x"], NEXT["_serial_seconds_v01"]
+    assert set(measured) == KEPT
+    for name, seconds in measured.items():
+        budget, fits = one["shots_per_basis"][name], 6_000 / (2 * seconds["median"])
+        assert 0.99 * fits < budget <= fits, name
+        assert 2 * budget * seconds["slowest"] < one["cap_seconds"][name]  # so 1.5 times it is under the ceiling
 
 
 def test_next_builds_these_tasks_against_their_own_manifest(monkeypatch, capsys):
@@ -99,9 +141,11 @@ def test_the_picks_are_the_decoders_the_tuning_ran(monkeypatch):
         decoder.make(np.eye(2, dtype=np.uint8), np.full(2, 0.01))
         return seen.pop()
 
-    picks = {n.removesuffix(".1x"): b for n, b in NEXT["baselines"].items() if n.split(".")[1] != "37-1-7"}
-    assert set(picks) == {n for n in NAMES if not n.endswith(".37-1-7")}
-    for name in {b for n, b in NEXT["baselines"].items() if n.split(".")[1] != "37-1-7"} - {"relaybp"}:
+    # The color code (#181) and the v0.1 tasks (#240) were not in that run.
+    picks = {n: b for n, b in NEXT["baselines"].items()
+             if categories.task_of(n) in NAMES and n.split(".")[1] != "37-1-7"}
+    assert set(categories.tasks_of(picks)) == {n for n in NAMES if not n.endswith(".37-1-7")}
+    for name in set(picks.values()) - {"relaybp"}:
         ran = settings[name]
         if isinstance(ran, str):
             assert ran == name  # the tuning took it from baselines.py by this name
