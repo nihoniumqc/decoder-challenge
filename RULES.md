@@ -185,6 +185,17 @@ A valid entry is a **significant record** on a task when all three hold:
 
 Claims on one `(task, training_regime)` are judged one at a time. No official run starts while another claim on it is pending, and each is judged against the leader when its run starts. The claimed tasks are declared before the run and cannot change afterwards. Reruns the protocol requires (to confirm a DNF, or a fresh seed pair after the leader is DNF) belong to the same attempt. When the reigning record of a claimed task is still DNF after its rerun, on seed A or seed B, and the claimant finished, the run is not a significant record on that task, and its verdict says the claim is owed a fresh seed pair. The next official run of the same submission, unchanged and on the same task version, is that rerun: it claims only the owed tasks, draws fresh seeds A and B for them, and does not count as a new attempt. An attempt gets one fresh seed pair: if the reigning record is DNF again in that rerun, after its own rerun on the same inputs, the claim on that task fails, and nothing more is owed. That rerun runs only the owed tasks. The attempt's other tasks keep the first run's result, and the result file keeps the first run's envelope unchanged and adds the rerun after it, with its own envelope and archive. Every protocol rerun is recorded in the result envelope and in the attempt's row of the ledger. A run of a changed submission is a new attempt.
 
+## From v0.1 to v0.2
+
+The four v0.1 tasks stay ranked in v0.2. When it comes into force:
+
+- **Verdicts stand.** A result published under v0.1 keeps its verdict and stays on the board. If the maintainers run the entry again under v0.2, the new result takes its place, and the entry's page links the earlier run. A later re-score uses the rules it was judged by, never those that start with v0.2.
+- **10x records carry over.** A v0.1 task keeps its name in the 10x category, and the switch itself moves no record: [`board/leaders.json`](board/leaders.json) still names the reigning record in each training regime. On 26 December 2026 all four were still the initial records listed in "Shot budgets", below. A new claim is judged by a paired test on fresh shots that both decoders decode, never against the record's v0.1 failure rate.
+- **1x records start new.** No v0.1 result counts in the 1x category, whatever its time. Each 1x record starts as described in "Time categories".
+- **Attempts start again.** These tasks have no version of their own, so they take the suite's, and v0.1 attempts do not count under v0.2.
+- **One table for both versions.** The board lists v0.1 results and v0.2 results in the 10x category together. Their failure rates come from different shots, so their order is not a ranking. The board's data files, `leaderboard.csv` and `leaderboard.json`, give each result's version as `task_version`.
+- **No new run is needed to stay listed.** A v0.1 entry keeps its place in the 10x category with its v0.1 result. That result has none of the figures that start with v0.2, such as held-out codes and single-shot times. To get a v0.2 result, or to enter the 1x category, the same decoder can be submitted once more for v0.2, under a new id. A claim it makes then counts as a v0.2 attempt.
+
 ## Evidence levels
 
 The result envelope records an evidence level for each task (`evidence_level`), and the board shows it next to the entry. Each level requires the one before it:

@@ -6,7 +6,7 @@ A version is frozen by the commit that sets `frozen` in `suite/suite.json`, and 
 
 ## 0.2.0, planned
 
-Not in force. These changes apply once `version` in `suite/suite.json` is 0.2.0 or later. Results judged under an earlier version keep their verdicts.
+Not in force. These changes apply once `version` in `suite/suite.json` is 0.2.0 or later. Results judged under an earlier version keep their verdicts. [RULES.md](RULES.md) ("From v0.1 to v0.2") says what else carries over ([#218](https://github.com/unitaryfoundation/decoder-challenge/issues/218)).
 
 ### Tasks
 
