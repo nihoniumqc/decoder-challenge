@@ -52,7 +52,9 @@ makes the task DNF: partial results are never scored.
   Its shots may come from another circuit than the decoder's model describes;
   the result records both, with their hashes. It changes no verdict either,
   and a lost result does not hold one up.
-- adjudicate: the significance rule. At stage A it applies Holm–Bonferroni
+- adjudicate: the significance rule. From suite version 0.2, a claim whose
+  entry failed over 5% more often on seed A than the reigning record is known
+  to stops before the record is decoded (evaluator/early_stop.py). At stage A it applies Holm–Bonferroni
   over the ranked tasks of each time category (evaluator/categories.py; v0.1
   has one category and 4 tasks) and the 5% bar, and lists the tasks that go on to
   seed B. At `final` it adds the seed-B replication test and the pooled 5%
@@ -99,6 +101,7 @@ sys.path.insert(0, str(ROOT / "runner"))
 sys.path.insert(0, str(ROOT / "evaluator"))
 import categories  # noqa: E402
 import contract  # noqa: E402
+import early_stop  # noqa: E402
 import held_out  # noqa: E402
 import known_answer  # noqa: E402
 import reported  # noqa: E402
@@ -108,7 +111,7 @@ import shot_times  # noqa: E402
 import stats  # noqa: E402
 import worker_image  # noqa: E402
 
-EVALUATOR_FILES = ("evaluator/evaluate.py", "evaluator/stats.py", "evaluator/shards.py", "evaluator/categories.py", "evaluator/held_out.py", "evaluator/reported.py",
+EVALUATOR_FILES = ("evaluator/evaluate.py", "evaluator/stats.py", "evaluator/shards.py", "evaluator/categories.py", "evaluator/early_stop.py", "evaluator/held_out.py", "evaluator/reported.py",
                    "evaluator/shot_times.py", "runner/worker.py", "runner/shot_worker.py", "runner/sandbox.py",
                    "runner/contract.py", "runner/known_answer.py", "runner/worker_image.py",
                    "container/Dockerfile", "container/requirements.txt", "suite/build.py", "suite/suite.json",
@@ -1303,8 +1306,9 @@ def leader_missing(r):
 LEADER_IS_MISSING = "the instance_specific leader's own decode (the -is job) is missing"
 
 
-def stage_a(claim, results, leader="leader", family=None):
-    """Holm over the fixed family of ranked tasks, one per time category, and the seed-A bar."""
+def stage_a(claim, results, leader="leader", family=None, stops=None):
+    """Holm over the fixed family of ranked tasks, one per time category, and the seed-A bar. `stops`: the claims that
+    stopped early (early_stop.stopped). They enter with p = 1, as an unclaimed task does."""
     family = family or ranked_tasks()
     pvals, rows = {}, {}
     for task in family:
@@ -1312,6 +1316,11 @@ def stage_a(claim, results, leader="leader", family=None):
         # Only the tasks the submission claims enter Holm with a real p-value: the plan's
         # "tasks" are every task the entry is evaluated on, its "claims" the ones it claims.
         row = {"claimed": task in claim.get("claims", [])}
+        if row["claimed"] and task in (stops or {}):
+            pvals[task] = row["p"] = 1.0
+            row.update(claimant_dnf=False, stopped_early=stops[task])
+            rows[task] = row
+            continue
         if row["claimed"] and leader == "instance_specific" and leader_is_missing(results.get(task)):
             # Not a loss: cmd_adjudicate refuses to go on until the job is rerun.
             pvals[task] = row["p"] = 1.0
@@ -1465,6 +1474,13 @@ def evidence_level(env, task):
     return "reproduced"
 
 
+def stopped_early(claim, results):
+    """The claims that stopped early, from the first decodes in `results` (load_results), as official.py leader
+    decided it before the reigning record's jobs. A task with a DNF rerun had no such decision."""
+    first = {t: r["decoders"]["claimant"] for t, r in results.items() if not r.get("rerun_of_dnf")}
+    return early_stop.stopped(claim, {t: cl.get("shards") or [cl] for t, cl in first.items()})
+
+
 def redecode_check(results):
     """The determinism check on official shots, from each task's second decode, or None where there was none."""
     tasks = {t: r["decoders"]["claimant"]["redecode"] for t, r in results.items()
@@ -1489,7 +1505,8 @@ def cmd_adjudicate(args):
     # A rescored result keeps the family it was published with: a later suite version ranks more tasks, and a
     # larger family would test an old claim at a stricter level.
     family = getattr(args, "family", None) or ranked_tasks()
-    rows = stage_a(claim, a, family=family)
+    stops = stopped_early(claim, a)
+    rows = stage_a(claim, a, family=family, stops=stops)
     # Draft unless the suite is frozen: with no stage-A results (failed checks), `a` is empty.
     draft = not s["frozen"] or any(r["label"] == "draft" for r in a.values())
     # The rules a result is judged under are those of its suite version: rescoring one published under an
@@ -1499,7 +1516,7 @@ def cmd_adjudicate(args):
     second = redecode_check(a) if categories.in_force(rules) else None
     if categories.in_force(rules):
         # From 0.2 an unclaimed task has no such decode by design, so a claimed one is checked for it here.
-        missing = [t for t in claim.get("claims", []) if t in a and leader_missing(a[t])]
+        missing = [t for t in claim.get("claims", []) if t in a and t not in stops and leader_missing(a[t])]
         if missing:
             raise SystemExit(f"the reigning record's decode is missing for {', '.join(missing)}: rerun the failed "
                              "leader-a job, then this one. A missing decode is never read as a loss.")
@@ -1512,7 +1529,7 @@ def cmd_adjudicate(args):
         # family_alpha holds within each of these, not over all of them together.
         out["families"] = categories.families(family)
     general = claim.get("training_regime") == "general"
-    rows_is = stage_a(claim, a, leader="instance_specific", family=family) if general else {}
+    rows_is = stage_a(claim, a, leader="instance_specific", family=family, stops=stops) if general else {}
     if second and not second["passed"]:  # not a valid entry, so it needs no seed B
         for row in (*rows.values(), *rows_is.values()):
             row["to_seed_b"] = False
@@ -1544,6 +1561,8 @@ def cmd_adjudicate(args):
     verdicts = {}
     for task, row in rows.items():
         v = {"significant_record": False}
+        if task in stops:
+            v.update(stopped_early=True, reason=early_stop.reason(stops[task]))
         if row["claimed"] and row.get("leader_dnf") and not row.get("claimant_dnf"):
             v.update(reason=FRESH_PAIR_REASON % "A", rerun_fresh_seed_pair=True)
         if row["to_seed_b"]:
@@ -1576,7 +1595,8 @@ def cmd_adjudicate(args):
         entry = {"stage_a": {k: r[k] for k in ("shots_per_basis", "cap_seconds", "arrays", "all_zeros_failures", "sealed",
                                                "environment", "evaluator", "label", "shards", "shared_inputs") if k in r},
                  "claimant": cl, "leader": r["decoders"].get("leader")}
-        if categories.in_force(rules) and "leader" not in r["decoders"] and not rows.get(task, {}).get("claimed"):
+        if categories.in_force(rules) and "leader" not in r["decoders"] and (
+                task in stops or not rows.get(task, {}).get("claimed")):
             entry["leader_not_decoded"] = r["leader"]  # the reigning record, which no verdict reads here
         if r["decoders"].get("leader_is"):
             entry["leader_is"] = r["decoders"]["leader_is"]
@@ -1650,6 +1670,8 @@ def cmd_adjudicate(args):
     # A fresh-pair rerun runs and claims only the owed tasks: its envelope covers those alone, and the
     # attempt's settled tasks stay in the first run's envelope (official.py publish appends this one).
     out["protocol_reruns"] = protocol_reruns(a, b, verdicts)
+    if stops:
+        out["stopped_early_tasks"] = list(stops)  # these claims use no attempt (official.py publish)
     out["fresh_seed_pair_tasks"] = [t for t, v in verdicts.items() if v.get("rerun_fresh_seed_pair")]
 
     # Set after the validity gate above, and before the hash, so the level is bound with the result.

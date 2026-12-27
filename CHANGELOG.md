@@ -19,6 +19,7 @@ Not in force. These changes apply once `version` in `suite/suite.json` is 0.2.0 
 
 - The determinism check also covers official shots: each task's first shard on seed A decodes a random tenth of its shots again in a fresh container, and every prediction must be the same as in the scored run. A difference makes the entry not valid, and so does a second decode that crashes or does not finish twice ([#229](https://github.com/unitaryfoundation/decoder-challenge/issues/229)).
 - A stronger baseline pinned on a task takes over the record only where a pinned baseline still holds it, never from a significant record ([#218](https://github.com/unitaryfoundation/decoder-challenge/issues/218)).
+- Early stop: if an entry fails on seed A over 5% more often than the reigning record is known to, from the record's own official results, its claim on that task ends there. The record is not decoded, the task enters the test with p = 1, and the claim uses no attempt. So an author can make more than three claims, and the chance of a false record per author is no longer at most 1.5 × 10⁻³: RULES.md gives the new figures ([#218](https://github.com/unitaryfoundation/decoder-challenge/issues/218)).
 
 ### Time categories
 

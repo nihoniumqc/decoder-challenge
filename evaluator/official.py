@@ -4,7 +4,7 @@
     python evaluator/official.py shared  --candidates DIR --entries "PR:SHA:ID ..."   # the plan of a shared run
     python evaluator/official.py shared-ready --plan SHARED.json --artifacts FILE --branches FILE --run-id N
     python evaluator/official.py stage-b --plan PLAN.json --stage-a stage-a.json   # prints a job matrix
-    python evaluator/official.py leader  --plan PLAN.json   # prints a job matrix
+    python evaluator/official.py leader  --plan PLAN.json [--results DIR]   # prints a job matrix
     python evaluator/official.py held-out --plan PLAN.json   # prints a job matrix
     python evaluator/official.py reported --plan PLAN.json   # prints a job matrix
     python evaluator/official.py dnf     --results DIR --stage A|B [--plan PLAN.json]   # prints a job matrix
@@ -35,6 +35,9 @@
   reigning record is the entry itself: one decode serves both (own_records).
   In the 1x time category a baseline gets fewer shards, unless it holds the
   record or claims the task (shard_count).
+  From the same version, plan ``known_rates`` pins the failure rate of the
+  reigning record on each claimed task, from its official results on main, for
+  the early stop (evaluator/early_stop.py).
 - shared plans a run that decodes several baselines on one set of shots
   (official-baselines.yml), from suite version 0.2. Each entry must be a
   baseline with no claims, so the only decode of a reigning record in the run is
@@ -43,7 +46,9 @@
 - shared-ready lists the entries of such a run whose decodes are complete
   and which have no results pull request from it yet.
 - leader lists the seed-A decodes of the reigning records: from suite version
-  0.2 every shard of the claimed tasks, before it those of every task.
+  0.2 every shard of the claimed tasks, before it those of every task. With
+  --results, the entry's own seed-A decodes, it leaves out the tasks whose
+  claim stops early.
 - dnf lists the decodes that were DNF at a stage, as a job matrix for the
   rerun on the same inputs on a fresh runner: each task whose claimant was
   DNF (role claimant), and each claimed task whose reigning record was DNF
@@ -61,7 +66,8 @@
 - publish refuses a run whose claimed tasks have other reigning records on
   main than when it was prepared. It writes board/results/<id>.json, bound to the evaluated commit and
   tree digest and linking that archive, appends the attempt to the public
-  ledger, with the protocol reruns the run made, and moves the reigning
+  ledger, with the protocol reruns the run made and the claims that stopped
+  early, which use no attempt (row ``stopped_early``), and moves the reigning
   record of each task the entry won. A fresh-pair rerun never replaces the
   record: it is appended to its ``fresh_seed_pair_runs``, each entry with its
   own run, archive and envelope, and it adds to the attempt's own ledger row.
@@ -90,6 +96,7 @@ import check_submissions_format as submission_format  # noqa: E402
 from attribution import HANDLE  # noqa: E402
 from check_submission_scope import SUBMISSION_ID_RE, is_submission_file  # noqa: E402
 import categories  # noqa: E402
+import early_stop  # noqa: E402
 import held_out  # noqa: E402
 import reported  # noqa: E402
 from shards import unit_name  # noqa: E402
@@ -260,6 +267,21 @@ def own_records(d, sub, tasks, claims):
     return out
 
 
+def known_rates(tasks, regime, versions):
+    """{task: the known rate of its reigning record in ``regime``} (early_stop.known_rate), from the results on main.
+    A result counts only while it is of the decoder board/leaders.json names, unchanged."""
+    leaders, out = load(BOARD / "leaders.json", {"leaders": {}})["leaders"], {}
+    for t in tasks:
+        lead = reigning(leaders, t, regime)
+        d, rec = SUBMISSIONS / lead["id"], load(BOARD / "results" / f"{lead['id']}.json", None)
+        if rec and (not d.is_dir() or rec.get("submission_tree_sha256") != tree_sha256(d)
+                    or not same_decoder(d, json.loads((d / "submission.json").read_text()), lead)):
+            out[t] = {"id": lead["id"], "missing": "the record's official result is of other code than the record's"}
+        else:
+            out[t] = early_stop.known_rate(rec, lead, t, versions[t])
+    return out
+
+
 ENTRY = re.compile(rf"([0-9]+):([0-9a-f]{{40}}):({SUBMISSION_ID_RE.pattern.strip('^$')})")
 
 
@@ -391,7 +413,7 @@ def cmd_prepare(args):
             used = sum(
                 1 for e in ledger
                 if e.get("uses_attempt", True) and row_version(e, task) == versions[task]
-                and task in e.get("claims", [])
+                and task in e.get("claims", []) and task not in e.get("stopped_early", [])
                 and a in [x.strip().lower() for x in e.get("authors", [])]
             )
             if used >= MAX_ATTEMPTS:
@@ -418,6 +440,8 @@ def cmd_prepare(args):
         names = reported.for_run(plan["tracks"], plan["training_regime"], categories.tasks_of(tasks))
         if names:
             plan["reported"] = names
+    if claims and categories.in_force(version):
+        plan["known_rates"] = known_rates(claims, sub["training_regime"], versions)
     own = own_records(d, sub, tasks, claims)
     if own:
         plan["own_records"] = own
@@ -441,6 +465,11 @@ def cmd_leader(args):
     decode on another task, so only a run before suite version 0.2 decodes it there too."""
     plan = json.loads(pathlib.Path(args.plan).read_text())
     tasks = plan["claims"] if categories.in_force(plan["task_version"]) else plan["tasks"]
+    if args.results:
+        stops = stops_early(plan, pathlib.Path(args.results))
+        for t, stop in stops.items():
+            print(f"{t}: {early_stop.reason(stop)}", file=sys.stderr)
+        tasks = [t for t in tasks if t not in stops]
     print(json.dumps({"include": shard_jobs(plan, tasks)}))
 
 
@@ -457,6 +486,14 @@ def first_tries(results, stage):
         r = json.loads(p.read_text())
         if p.parent.name == unit_name(r["task"], stage, r.get("shard", 0)):
             yield p.parent, r
+
+
+def stops_early(plan, results):
+    """The claims that stop early, from the entry's first decode of each seed-A shard (early_stop.stopped)."""
+    decodes = {}
+    for _, r in first_tries(results, "A"):
+        decodes.setdefault(r["task"], []).append(r["decoders"]["claimant"])
+    return early_stop.stopped(plan, decodes)
 
 
 def owed_fresh_pair(ledger, sid, tree, claims, versions):
@@ -518,13 +555,15 @@ def cmd_dnf(args):
 def cmd_leader_is(args):
     """Tasks of a general claim whose instance_specific leader is a different entry, and so needs its
     own decode on the stage's shots. Only tasks the plan claims (an unclaimed task's comparison can
-    change nothing), and only where the claimant finished: official.yml runs this after the stage's DNF
+    change nothing), and only where the claimant finished and its claim did not stop early (an entry that sets no
+    record replaces no instance_specific leader): official.yml runs this after the stage's DNF
     reruns, so a rerun's claimant replaces the first try's, and a claimant DNF after its rerun needs no
     leader. Seed B: only tasks that passed seed A against that leader too. evaluate.py
     leader_is_missing is the same rule, read back by adjudicate."""
     plan = json.loads(pathlib.Path(args.plan).read_text())
     claims = set(plan["claims"]) if plan.get("training_regime") == "general" else set()
     results = pathlib.Path(args.results)
+    claims -= set(stops_early(plan, results))
     out = []
     keep = None
     if args.stage == "B":
@@ -705,6 +744,7 @@ def cmd_publish(args):
                 rec["previous_envelope_sha256"] = prev_sha
     won = [t for t, v in env.get("verdicts", {}).items() if v.get("significant_record") and t in plan["claims"]]
     label = env.get("label", "draft")
+    stops = [t for t in env.get("stopped_early_tasks", []) if t in plan["claims"]]
     if plan["claims"]:
         ledger = load(BOARD / "attempts.json", {"attempts": []})
         # The protocol reruns of this run on its claimed tasks, and the tasks it owes a fresh seed pair.
@@ -726,6 +766,8 @@ def cmd_publish(args):
                 raise SystemExit(f"the fresh-seed-pair rerun of {sid} owes another pair on {owed}: "
                                  "an attempt gets one; the envelope should have failed those claims")
             row["fresh_seed_pair"] = []
+            if stops:
+                row["stopped_early"] = stops
         else:
             versions = plan.get("task_versions") or {t: task_version(t) for t in plan["claims"]}
             row = {"submission_id": sid, "task_version": version,
@@ -736,6 +778,8 @@ def cmd_publish(args):
                    "protocol_reruns": reruns, "fresh_seed_pair": owed}
             if not plan.get("uses_attempt", True):
                 row["uses_attempt"] = False
+            if stops:
+                row["stopped_early"] = stops
             ledger["attempts"].append(row)
         (BOARD / "attempts.json").write_text(json.dumps(ledger, indent=1) + "\n")
     (results / f"{sid}.json").write_text(json.dumps(rec, indent=1) + "\n")
@@ -779,6 +823,7 @@ def main(argv=None):
     p.add_argument("--stage-a", required=True, help="adjudicate's stage-a.json")
     p = sub.add_parser("leader")
     p.add_argument("--plan", required=True, help="the run's plan.json (prepare): its version, claims and shards")
+    p.add_argument("--results", help="the entry's own seed-A decodes: leave out the claims that stop early")
     p = sub.add_parser("held-out")
     p.add_argument("--plan", required=True, help="the run's plan.json (prepare): the codes it drew")
     p = sub.add_parser("reported")
