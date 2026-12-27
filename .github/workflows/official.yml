@@ -21,8 +21,8 @@ run-name: official ${{ inputs.submission_id }}
 #   stage-a    one task and shard per fresh runner: a claimed task is split into suite.json's shards,
 #              at most 20 jobs at once, and the shards are pooled before the test. Fresh seeds, the claimant under that runner's calibrated cap
 #   early-stop-a  from suite version 0.2, for a claim whose reigning record has a known failure rate: which claims
-#              stop here, because the entry failed on over 5% more of its shots (evaluator/early_stop.py). Their
-#              record is not decoded, and they use no attempt. Skipped when there is no such rate
+#              stop here, because the entry failed on over 10% more of its shots (evaluator/early_stop.py). Their
+#              record is not decoded, and an author's first three on a task use no attempt. Skipped when there is no such rate
 #   leader-a   the reigning record on the same shots, in its own job under its own runner's cap, so no
 #              job holds two decoders near the cap (a hosted job lasts at most 6 hours). From suite version 0.2,
 #              for the claimed tasks alone: no verdict reads it on the others

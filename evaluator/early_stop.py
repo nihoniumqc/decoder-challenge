@@ -1,16 +1,20 @@
 """The early stop of a claim that is very unlikely to win, from suite version 0.2 (RULES.md, "Early stop").
 
 `official.py prepare` pins the known failure rate of the reigning record on each claimed task before any shot is
-drawn (plan ``known_rates``). Once the entry's own seed-A shards are decoded, a task on which it failed more than 5%
-above that rate is stopped: the record is not decoded, the task enters the test with p = 1, and the claim there uses
-no attempt. The rule reads the plan and the entry's first decodes alone, so `official.py leader`, which plans the
-record's jobs, `evaluate.py adjudicate` and a later re-score all reach the same decision.
+drawn (plan ``known_rates``). Once the entry's own seed-A shards are decoded, a task on which it failed more than 10%
+above that rate is stopped: the record is not decoded, and the task enters the test with p = 1. The rule reads the
+plan and the entry's first decodes alone, so `official.py leader`, which plans the record's jobs, `evaluate.py
+adjudicate` and a later re-score all reach the same decision.
+
+An author's first three stopped claims on a task and task version use no attempt, and each later one uses one.
+attempts_used counts them for both `official.py prepare` and the board.
 
 Standard library only: evaluator/official.py runs without the pinned environment.
 """
 
-MARGIN = (21, 20)  # stopped above 21/20 of the known rate, compared in integers
+MARGIN = (11, 10)  # stopped above 11/10 of the known rate, compared in integers
 MIN_FAILURES = 100  # below this, the known rate has a standard error over 10%, and no claim is stopped on it
+FREE_STOPS = 3  # an author's stopped claims on a task and task version that use no attempt
 
 
 def known_rate(record, lead, task, version):
@@ -39,7 +43,7 @@ def known_rate(record, lead, task, version):
 
 
 def too_many(failures, shots, known):
-    """Whether failures / shots is more than 5% above the known rate."""
+    """Whether failures / shots is more than 10% above the known rate."""
     return MARGIN[1] * failures * known["shots"] > MARGIN[0] * known["failures"] * shots
 
 
@@ -63,5 +67,23 @@ def reason(stop):
     """Why a claim was stopped, in words."""
     known = stop["known"]
     return (f"stopped early: it failed on {stop['failures']:,} of {stop['shots']:,} shots "
-            f"({stop['failures'] / stop['shots']:.3%}), more than 5% above the reigning record's known rate of "
-            f"{known['failures'] / known['shots']:.3%}, so the record was not decoded and the claim uses no attempt")
+            f"({stop['failures'] / stop['shots']:.3%}), more than 10% above the reigning record's known rate of "
+            f"{known['failures'] / known['shots']:.3%}, so the record was not decoded")
+
+
+def attempts_used(rows, author, task, version):
+    """How many of its attempts on this version of ``task`` the lower-case handle ``author`` has used, from rows of
+    board/attempts.json in any order: one for each claim that ran in full and for each stopped claim after the first
+    three. With three attempts, an author can so make six claims at most. A row with ``uses_attempt`` false, the rerun
+    of an entry merged before the freeze, counts for nothing."""
+    full = stops = 0
+    for row in rows:
+        if (task not in (row.get("claims") or []) or not row.get("uses_attempt", True)
+                or ((row.get("task_versions") or {}).get(task) or row.get("task_version")) != version
+                or author not in {str(a).strip().lower() for a in row.get("authors") or []}):
+            continue
+        if task in (row.get("stopped_early") or []):
+            stops += 1
+        else:
+            full += 1
+    return full + max(0, stops - FREE_STOPS)

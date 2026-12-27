@@ -1037,7 +1037,8 @@ def rules_page(board):
              "<code>instance_specific</code> leader if it passes the same rule against that leader on the same "
              "shots. From suite version 0.2, a record must also hold up in each memory basis: on seeds A and B "
              "pooled, it may fail at most 5% more often than the leader in either. From the same version, a claim stops "
-             "early, and uses no attempt, if the entry fails on seed A over 5% more often than the record is known to.</p>")
+             "early if the entry fails on seed A over 10% more often than the record is known to. An author's first three "
+             "stopped claims per task and task version use no attempt, and each later one uses one.</p>")
     P.append("<h2>Time categories, from suite version 0.2</h2><p>A task then has two records: the most accurate decoder "
              "within 10 times serial BP+LSD-0's time, as today, and the most accurate one within that time itself. An "
              "entry claims each by name, and each has its own shots, attempts and test family. In the 1x category, the "
@@ -1099,7 +1100,7 @@ def attempts_page(board):
             if not a.get("uses_attempt", True):
                 label += " <span class=note>rerun after the freeze, uses no attempt</span>"
             if a.get("stopped_early"):
-                label += f" <span class=note>stopped early, uses no attempt: {task_links(a['stopped_early'])}</span>"
+                label += f" <span class=note>stopped early: {task_links(a['stopped_early'])}</span>"
             rows.append([name + label, esc(a.get("task_version") or "-"),
                          authors_compact([str(x) for x in a.get("authors") or []]), task_links(a.get("claims")),
                          esc(regime_label(str(a.get("training_regime", "")))), task_links(a.get("significant_records")),
@@ -1108,6 +1109,9 @@ def attempts_page(board):
                               ("Claimed", "Claimed", ""), ("Regime", "Regime", ""),
                               ("Significant records", "Significant records", ""), ("Run", "Run", "")], rows,
                              "Attempt ledger"))
+        if any(a.get("stopped_early") for a in board["attempts"]):
+            P.append("<p>An author's first three claims that stopped early, per task and task version, use no attempt. "
+                     "Each later one uses one.</p>")
     P.append(_close())
     return "\n".join(P)
 
@@ -1173,8 +1177,9 @@ FAQ = [
      "Each author has at most three official significant-record attempts per task and task version, shared "
      "across both regimes, failed attempts included. Every attempt and its outcome is in the public "
      "<a href='attempts.html'>attempt ledger</a>. An entry that claims no record is listed without using an "
-     "attempt. From v0.2, neither does a claim that stops early, because the entry failed over 5% more often on its first "
-     "shots than the reigning record is known to."),
+     "attempt. From v0.2, a claim stops early if the entry fails over 10% more often on its first shots than the "
+     "reigning record is known to. Your first three stopped claims per task and task version use no attempt, and each "
+     "later one uses one."),
     ("Can an AI agent help?",
      "Yes. Name the model in <code>provenance.agent_model</code> and the tool in "
      "<code>provenance.agent_harness</code>, never as an author; the authors are the people responsible. "

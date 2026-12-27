@@ -1,6 +1,7 @@
-"""A claim whose entry fails over 5% more often than the reigning record is known to stops before the record is decoded,
-and uses no attempt, from suite version 0.2 (RULES.md, "Early stop")."""
+"""A claim whose entry fails over 10% more often than the reigning record is known to stops before the record is decoded,
+from suite version 0.2. An author's first three stopped claims on a task use no attempt (RULES.md, "Early stop")."""
 
+import itertools
 import json
 import shutil
 
@@ -33,10 +34,10 @@ def decodes(*failures, shots=100, dnf=()):
 
 
 @pytest.mark.parametrize("failures, shots, stops", [
-    (1050, 20_000, False), (1051, 20_000, True), (525, 10_000, False), (526, 10_000, True), (0, 20_000, False),
+    (1100, 20_000, False), (1101, 20_000, True), (550, 10_000, False), (551, 10_000, True), (0, 20_000, False),
     # One failure either side of the bar at a size where floating point can no longer tell them apart.
-    (105 * 10**17, 2 * 10**20, False), (105 * 10**17 + 1, 2 * 10**20, True)])
-def test_the_bar_is_5_percent_above_the_known_rate_exactly(failures, shots, stops):
+    (11 * 10**18, 2 * 10**20, False), (11 * 10**18 + 1, 2 * 10**20, True)])
+def test_the_bar_is_10_percent_above_the_known_rate_exactly(failures, shots, stops):
     assert early_stop.too_many(failures, shots, known()) is stops
 
 
@@ -145,15 +146,15 @@ def drop_leader(tmp, name):
 def test_a_stopped_claim_is_no_record_and_leaves_the_other_claim_as_it_was(tmp_path, v02):
     for name in (T, OTHER):
         write_both(tmp_path, name, (1, 1))
-    both = judge(tmp_path, {T: known(858), OTHER: known(858)})
+    both = judge(tmp_path, {T: known(819), OTHER: known(819)})
     assert all(both["verdicts"][t]["significant_record"] for t in (T, OTHER)) and "stopped_early_tasks" not in both
     # One failure fewer in the known rate, and 900 of 20,000 is over the bar. The record's decode is then not needed.
     drop_leader(tmp_path, OTHER)
-    env = judge(tmp_path, {T: known(858), OTHER: known(857)})
+    env = judge(tmp_path, {T: known(819), OTHER: known(818)})
     assert env["stopped_early_tasks"] == [OTHER]
     v, row = env["verdicts"][OTHER], env["stage_a"][OTHER]
     assert not v["significant_record"] and v["stopped_early"] and "stopped early: it failed on 900 of 20,000" in v["reason"]
-    assert row["p"] == 1.0 and row["claimed"] and not row["to_seed_b"] and row["stopped_early"]["known"] == known(857)
+    assert row["p"] == 1.0 and row["claimed"] and not row["to_seed_b"] and row["stopped_early"]["known"] == known(818)
     assert env["tasks"][OTHER]["leader"] is None and env["tasks"][OTHER]["leader_not_decoded"] == "record"
     assert env["valid_tasks"][OTHER] and env["tasks"][OTHER]["evidence_level"] == "statistically_validated"
     # The other claim is judged as if this task had not been claimed at all.
@@ -162,7 +163,7 @@ def test_a_stopped_claim_is_no_record_and_leaves_the_other_claim_as_it_was(tmp_p
     assert env["stage_a"][T] == unclaimed["stage_a"][T] and env["verdicts"][T] == unclaimed["verdicts"][T]
 
 
-@pytest.mark.parametrize("rate", [1, 857, 858, 10_000])
+@pytest.mark.parametrize("rate", [1, 818, 819, 10_000])
 @pytest.mark.parametrize("wins, losses", [(200, 100), (110, 100), (100, 200)])
 def test_a_stop_only_ever_takes_a_record_away(tmp_path, v02, rate, wins, losses):
     for name in (T, OTHER):
@@ -171,14 +172,14 @@ def test_a_stop_only_ever_takes_a_record_away(tmp_path, v02, rate, wins, losses)
     env = judge(tmp_path, {T: known(rate)})
     for t in (T, OTHER):
         assert env["verdicts"][t]["significant_record"] <= free["verdicts"][t]["significant_record"]
-    assert ("stopped_early_tasks" in env) == (rate <= 857)
+    assert ("stopped_early_tasks" in env) == (rate <= 818)
 
 
 def test_a_lost_decode_of_the_record_is_not_taken_for_a_stop(tmp_path, v02):
     write_both(tmp_path, T, (1, 1))
     drop_leader(tmp_path, T)
     with pytest.raises(SystemExit, match="the reigning record's decode is missing"):
-        judge(tmp_path, {T: known(858)}, names=(T,))
+        judge(tmp_path, {T: known(819)}, names=(T,))
     with pytest.raises(SystemExit, match="the reigning record's decode is missing"):
         judge(tmp_path, {T: {"id": "record", "missing": "none"}}, names=(T,))
 
@@ -195,10 +196,10 @@ def test_a_stopped_general_claim_needs_no_instance_specific_leader(tmp_path, v02
         capsys.readouterr()
         official.main(["leader-is", "--results", str(tmp_path), "--stage", "A", "--plan", str(tmp_path / "p.json")])
         return json.loads(capsys.readouterr().out)["include"]
-    assert planned({T: known(858)}) == [{"task": T, "shard": 0}] and planned({T: known(857)}) == []
+    assert planned({T: known(819)}) == [{"task": T, "shard": 0}] and planned({T: known(818)}) == []
     with pytest.raises(SystemExit, match="instance_specific leader's own decode"):
-        judge(tmp_path, {T: known(858)}, names=(T,))
-    env = judge(tmp_path, {T: known(857)}, names=(T,))
+        judge(tmp_path, {T: known(819)}, names=(T,))
+    env = judge(tmp_path, {T: known(818)}, names=(T,))
     assert env["verdicts"][T]["replaces_instance_specific"] is False
     assert env["stage_a_instance_specific"][T]["p"] == 1.0
 
@@ -213,7 +214,7 @@ def test_a_claimant_dnf_on_its_first_try_is_not_stopped(tmp_path, v02):
     (first / "result.json").write_text(json.dumps(dnf))
     (tmp_path / f"{T}.A-rerun").mkdir()
     (tmp_path / f"{T}.A-rerun" / "result.json").write_text(json.dumps(dict(again, rerun_of_dnf=True)))
-    plan = {"known_rates": {T: known(1 * 857)}, "shards": {T: 1}}
+    plan = {"known_rates": {T: known(818)}, "shards": {T: 1}}
     assert official.stops_early(plan, tmp_path) == {}  # what leader-a's plan sees: no rate yet
     merged = {T: {"rerun_of_dnf": True, "decoders": {"claimant": again["decoders"]["claimant"]}}}
     assert evaluate.stopped_early(plan, merged) == {}  # and the verdict, once the rerun finished
@@ -227,23 +228,99 @@ def stopped_env(tasks, stops, won=()):
             "verdicts": {t: {"significant_record": t in won} for t in tasks}, "stopped_early_tasks": list(stops)}
 
 
-def test_a_stopped_claim_is_in_the_ledger_and_uses_no_attempt(tmp_path, board):  # noqa: F811
+def row(kind="full", task=T, authors=("@alice",), version="0.2.0", sid="x", **more):
+    return {"submission_id": sid, "task_version": version, "authors": list(authors), "claims": [task],
+            **({"stopped_early": [task]} if kind == "stop" else {}), **more}
+
+
+def ledger_of(board_dir, rows):
+    (board_dir / "attempts.json").write_text(json.dumps({"attempts": rows}))
+
+
+def test_the_first_three_stopped_claims_use_no_attempt_and_the_fourth_does(tmp_path, board):  # noqa: F811
     set_version("0.2.0")
     c = candidate(tmp_path, [T, OTHER])
     plan = prepare(c, tmp_path)
-    for n in range(4):  # any number of them
+    used = []
+    for n in range(6):
         plan["submission_id"] = f"e{n}"
-        rows = _publish(tmp_path, board, plan, stopped_env((T, OTHER), [OTHER] if n < 2 else [T, OTHER]), RUN)
-    assert [r["stopped_early"] for r in rows] == [[OTHER]] * 2 + [[T, OTHER]] * 2
-    assert all(r["claims"] == [T, OTHER] and r["significant_records"] == [] for r in rows)
-    assert site_data.attempts_used(rows, "e3", ["@alice"], T, "0.2.0") == 2
-    assert site_data.attempts_used(rows, "e3", ["@alice"], OTHER, "0.2.0") == 0
-    prepare(c, tmp_path)  # two attempts on T, none on the other
-    plan["submission_id"] = "e4"
-    _publish(tmp_path, board, plan, stopped_env((T, OTHER), []), RUN)
+        rows = _publish(tmp_path, board, plan, stopped_env((T, OTHER), [T, OTHER] if n % 2 else [T]), RUN)
+        used.append([site_data.attempts_used(rows, f"e{n}", ["@Alice"], t, "0.2.0") for t in (T, OTHER)])
+        if n == 4:
+            # T is at 2 and OTHER, which ran in full in every other run, is at its limit.
+            assert prepare(candidate(tmp_path, [T]), tmp_path)["claims"] == [T]
+            with pytest.raises(SystemExit, match=f"@alice has used all 3 significant-record attempts on {OTHER}"):
+                prepare(candidate(tmp_path, [T, OTHER]), tmp_path)
+    assert used == [[0, 1], [0, 1], [0, 2], [1, 2], [2, 3], [3, 3]]
+    assert [r["stopped_early"] for r in rows] == [[T], [T, OTHER]] * 3 and all(r["claims"] == [T, OTHER] for r in rows)
     with pytest.raises(SystemExit, match=f"all 3 significant-record attempts on {T}"):
+        prepare(candidate(tmp_path, [T]), tmp_path)
+
+
+def test_no_order_of_claims_gives_an_author_more_than_six(tmp_path, board):  # noqa: F811
+    set_version("0.2.0")
+    c, longest = candidate(tmp_path, [T]), 0
+    for kinds in itertools.product(("full", "stop"), repeat=7):
+        rows = []
+        for kind in kinds:
+            if early_stop.attempts_used(rows, "@alice", T, "0.2.0") >= official.MAX_ATTEMPTS:
+                break
+            rows.append(row(kind))
+        longest = max(longest, len(rows))
+        counts = {early_stop.attempts_used(p, "@alice", T, "0.2.0") for p in (rows, rows[::-1], sorted(rows, key=len))}
+        assert counts == {3} == {rows.count(row()) + max(0, rows.count(row("stop")) - 3)}
+    assert longest == 6
+    # A full claim that a fresh seed pair turns into a stopped one makes no room for a seventh.
+    for full in range(4):
+        rows = [row()] * full + [row("stop")] * (6 - full)
+        for turned in range(full + 1):
+            assert early_stop.attempts_used(rows[turned:] + [row("stop")] * turned, "@alice", T, "0.2.0") >= 3
+    ledger_of(board, [row("stop")] * 5)
+    prepare(c, tmp_path)
+    ledger_of(board, [row("stop")] * 6)
+    with pytest.raises(SystemExit, match="all 3"):
         prepare(c, tmp_path)
-    assert prepare(candidate(tmp_path, [OTHER]), tmp_path)["claims"] == [OTHER]
+
+
+@pytest.mark.parametrize("rows, used", [
+    ([row("stop")] * 3 + [row("stop", version="0.1.0")] * 3, 0), ([row("stop")] * 3 + [row("stop", task=OTHER)] * 3, 0),
+    ([row("stop")] * 3 + [row("stop", task=f"{T}.1x")] * 3, 0), ([row("stop", uses_attempt=False)] * 5, 0),
+    ([row(uses_attempt=False)] + [row()], 1), ([row("stop", training_regime=r) for r in ("general", "instance_specific")] * 2, 1),
+    # Every author of an entry carries its claims, so an entry is refused when one of them has none left.
+    ([row("stop", authors=("@bob",))] * 5 + [row("stop", authors=("@Bob", "@alice"))], 3),
+    ([row("stop", authors=("@bob",))] * 2 + [row("stop")] * 2, 0)])
+def test_the_planner_and_the_board_count_alike(tmp_path, board, rows, used):  # noqa: F811
+    set_version("0.2.0")
+    ledger_of(board, rows)
+    authors = ("@alice", "@bob")
+    c = candidate(tmp_path, [T], authors=authors)
+    assert site_data.attempts_used(rows, "last", authors, T, "0.2.0") == used
+    if used < 3:
+        assert prepare(c, tmp_path)["claims"] == [T]
+    else:
+        with pytest.raises(SystemExit, match="@bob has used all 3"):
+            prepare(c, tmp_path)
+
+
+def test_a_deliberate_rerun_of_a_stopped_claim_counts_like_any_other(tmp_path, board):  # noqa: F811
+    set_version("0.2.0")
+    c = candidate(tmp_path, [T])
+    plan = prepare(c, tmp_path)
+    _publish(tmp_path, board, plan, stopped_env([T], [T]), RUN)
+    for n in range(2, 7):
+        rows = _publish(tmp_path, board, prepare(c, tmp_path, "--rerun"), stopped_env([T], [T]), f"{RUN}{n}")
+        assert early_stop.attempts_used(rows, "@alice", T, "0.2.0") == max(0, n - 3)
+    with pytest.raises(SystemExit, match="all 3"):
+        prepare(c, tmp_path, "--rerun")
+
+
+def test_before_0_2_every_claim_uses_an_attempt(tmp_path, board):  # noqa: F811
+    ledger_of(board, [row(version="0.1.0")] * 2)
+    c = candidate(tmp_path, [T])
+    prepare(c, tmp_path)
+    ledger_of(board, [row(version="0.1.0")] * 3)
+    with pytest.raises(SystemExit, match="all 3"):
+        prepare(c, tmp_path)
 
 
 def test_a_run_with_no_stop_writes_the_row_it_wrote_before(tmp_path, board):  # noqa: F811
@@ -262,6 +339,19 @@ def test_a_stop_in_an_owed_fresh_seed_pair_is_marked_on_the_attempts_own_row(tmp
     env = dict(stopped_env([OTHER], [OTHER]), claim=again, stage_a={}, fresh_seed_pair_tasks=[])
     rows = _publish(tmp_path, board, again, env, "https://example.org/2")
     assert len(rows) == 1 and rows[0]["stopped_early"] == [OTHER] and rows[0]["significant_records"] == [T]
+
+
+def test_a_stop_in_the_fresh_pair_keeps_the_first_runs_stop(tmp_path, board):  # noqa: F811
+    set_version("0.2.0")
+    plan = _prepare(tmp_path, candidate(tmp_path, [T, OTHER]))
+    first = _first_run(plan)
+    first["verdicts"][T] = {"significant_record": False}
+    first["stopped_early_tasks"] = [T]
+    _publish(tmp_path, board, plan, first, "https://example.org/1")
+    again = _prepare(tmp_path, tmp_path / "candidate")
+    env = dict(stopped_env([OTHER], [OTHER]), claim=again, stage_a={}, fresh_seed_pair_tasks=[])
+    rows = _publish(tmp_path, board, again, env, "https://example.org/2")
+    assert len(rows) == 1 and rows[0]["stopped_early"] == [T, OTHER]
 
 
 # ---------------------------------------------------------------- the workflow
@@ -361,9 +451,9 @@ def test_the_whole_run_of_two_claims_one_of_them_stopped(world, monkeypatch, cap
     build.build(tmp / "out", root=tmp)
     entry, ledger = ((tmp / "out" / p).read_text() for p in ("entries/my-decoder.html", "attempts.html"))
     part = entry.split(f"{OTHER}.html")[1].split("<h3>")[0]
-    assert "25.00% (600 / 2,400)" in part and "the claim stopped early" in part and "uses no attempt" in part
+    assert "25.00% (600 / 2,400)" in part and "the claim stopped early" in part
     assert "Seed A, paired" not in part and "Seed A, paired" in entry.split(f"{T}.html")[1]
-    assert "stopped early, uses no attempt" in ledger
+    assert "stopped early: <a" in ledger and "Each later one uses one." in ledger
     b = site_data.load_board(tmp)["entries"]["my-decoder"]
     assert b["attempts"] == {T: 1, OTHER: 0}
     # The author's next plan: the record on T is now this entry's, and its own result gives the known rate.

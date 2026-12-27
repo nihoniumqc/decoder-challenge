@@ -18,6 +18,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "evaluator"))
 import categories  # noqa: E402
+import early_stop  # noqa: E402
 
 REGIMES = ("general", "instance_specific")
 TRACKS = {
@@ -157,24 +158,23 @@ def attempts_used(attempts, sid, authors, task, version=None):
     RULES.md: each author has at most three attempts per task and task
     version, shared across both regimes. Handles compare case-insensitively.
     A row with ``uses_attempt`` false is the rerun of an entry merged before
-    the freeze, which counts as no attempt. Neither does a claim that stopped
-    early (``stopped_early``, from suite version 0.2).
+    the freeze, which counts as no attempt. Neither do an author's first three
+    claims that stopped early (``stopped_early``, from suite version 0.2).
+    official.py prepare counts with the same function.
     For a multi-author entry, returns the highest attempt count among its
     authors (the count checked by the cap).
     """
     mine = _handles(authors)
     if not mine:
         return 0
-    counts = {h: 0 for h in mine}
+    upto = []
     for a in attempts:
         if ((a.get("task_versions") or {}).get(task) or a.get("task_version")) != version:
             continue
-        if task in (a.get("claims") or []) and task not in (a.get("stopped_early") or []) and a.get("uses_attempt", True):
-            for h in mine & _handles(a.get("authors")):
-                counts[h] += 1
+        upto.append(a)
         if a.get("submission_id") == sid:
             break
-    return max(counts.values(), default=0)
+    return max(early_stop.attempts_used(upto, h, task, version) for h in mine)
 
 
 # The per-task fields of an envelope that a fresh-seed-pair run of the attempt gives anew.

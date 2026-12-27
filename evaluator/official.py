@@ -67,7 +67,7 @@
   main than when it was prepared. It writes board/results/<id>.json, bound to the evaluated commit and
   tree digest and linking that archive, appends the attempt to the public
   ledger, with the protocol reruns the run made and the claims that stopped
-  early, which use no attempt (row ``stopped_early``), and moves the reigning
+  early (row ``stopped_early``; early_stop.attempts_used counts them), and moves the reigning
   record of each task the entry won. A fresh-pair rerun never replaces the
   record: it is appended to its ``fresh_seed_pair_runs``, each entry with its
   own run, archive and envelope, and it adds to the attempt's own ledger row.
@@ -410,13 +410,7 @@ def cmd_prepare(args):
     free = args.rerun and replaces_a_draft(d, args.id, suite)
     for task in ([] if protocol or free else claims):
         for a in authors:
-            used = sum(
-                1 for e in ledger
-                if e.get("uses_attempt", True) and row_version(e, task) == versions[task]
-                and task in e.get("claims", []) and task not in e.get("stopped_early", [])
-                and a in [x.strip().lower() for x in e.get("authors", [])]
-            )
-            if used >= MAX_ATTEMPTS:
+            if early_stop.attempts_used(ledger, a, task, versions[task]) >= MAX_ATTEMPTS:
                 raise SystemExit(
                     f"{a} has used all {MAX_ATTEMPTS} significant-record attempts on {task} ({versions[task]})"
                 )
@@ -766,8 +760,8 @@ def cmd_publish(args):
                 raise SystemExit(f"the fresh-seed-pair rerun of {sid} owes another pair on {owed}: "
                                  "an attempt gets one; the envelope should have failed those claims")
             row["fresh_seed_pair"] = []
-            if stops:
-                row["stopped_early"] = stops
+            if stops:  # beside any task that the first run stopped
+                row["stopped_early"] = [t for t in row["claims"] if t in {*row.get("stopped_early", []), *stops}]
         else:
             versions = plan.get("task_versions") or {t: task_version(t) for t in plan["claims"]}
             row = {"submission_id": sid, "task_version": version,

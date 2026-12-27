@@ -10,8 +10,8 @@ as a baseline's own official run gives it. A record must meet the three conditio
 It prints:
 
 1. for a decoder exactly as good as the leader, the chance of a false record: per try, per author with three
-   attempts and no early stop, and per author with the early stop, whose stopped claims cost no attempt. Then the
-   last figure for decoders 5% and 10% worse;
+   attempts and no early stop, and per author who claims with the early stop until no attempt is left, which is
+   after six claims at most. Then the last figure for decoders 5% and 10% worse;
 2. for a better decoder, how much chance of a record the early stop costs. Then the same against a record that
    itself won by a small margin: its own winning run, the known rate, was lucky on average;
 3. for a worse decoder, how often its claim is stopped, and what that saves at the times of the official v0.1 runs.
@@ -78,6 +78,15 @@ def limit(known):
     return np.floor(MARGIN * known + 1e-9)
 
 
+def per_author(record, stop, full=0, stops=0):
+    """The chance of a record for an author who claims until three attempts are used, as early_stop.attempts_used
+    counts them. record, stop: the chances of each per claim, for each known rate."""
+    if full + max(0, stops - early_stop.FREE_STOPS) >= 3:
+        return np.zeros_like(record)
+    return (record + stop * per_author(record, stop, full, stops + 1)
+            + (1 - record - stop) * per_author(record, stop, full + 1, stops))
+
+
 def false_records(rng, F, r, alpha, n, reduction=0.0):
     """(per try, per author without the early stop, per author with it, the last when the known rate is two standard
     errors too low, the chance of a stop)."""
@@ -86,9 +95,8 @@ def false_records(rng, F, r, alpha, n, reduction=0.0):
     known = np.arange(int(F - 5 * F ** 0.5), int(F + 5 * F ** 0.5) + 1)
     weight = poisson.pmf(known, F) / poisson.pmf(known, F).sum()
     go_on = poisson.cdf(limit(known), F * (1 - reduction))
-    # A try ends in a record, in a stop, which is free, or in a counted failure. Three counted ones end the tries.
-    counted = np.searchsorted(of_winners, limit(known), side="right") / n / go_on
-    author = 1 - (1 - counted) ** 3
+    # A claim ends in a record, in a stop or in a full test without a record.
+    author = per_author(np.searchsorted(of_winners, limit(known), side="right") / n, 1 - go_on)
     low = np.searchsorted(known, round(F - 2 * F ** 0.5))
     return won.mean(), 1 - (1 - won.mean()) ** 3, (author * weight).sum(), author[low], (weight * (1 - go_on)).sum()
 
@@ -131,8 +139,8 @@ def main():
         for r in DISCORDANCE:
             one, three, stop, low, chance = false_records(rng, F, r, 0.01, 5_000_000)
             print(f"{F:5d}  {r:.1f}   {one:.1e}    {three:.1e}          {stop:.1e}           {low:.1e}                 {chance:.0%}")
-    print("   However many tries are stopped, seed B alone keeps an attempt that counts at 0.05 or less,\n"
-          f"   so three of them at {1 - 0.95 ** 3:.3f} or less.")
+    print(f"   Guaranteed, whatever the known rate: at most {3 + early_stop.FREE_STOPS} claims of 5e-04 each, "
+          f"{(3 + early_stop.FREE_STOPS) * 5e-4:.1e}.")
     for x in (0.05, 0.1):
         worst = max(false_records(rng, F, r, 0.01, 2_000_000, -x)[2] for F in FAILURES for r in DISCORDANCE)
         print(f"   For a decoder {x:.0%} worse than the leader, the largest figure with the early stop is {worst:.1e}.")

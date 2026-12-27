@@ -53,9 +53,9 @@ makes the task DNF: partial results are never scored.
   the result records both, with their hashes. It changes no verdict either,
   and a lost result does not hold one up.
 - adjudicate: the significance rule. From suite version 0.2, a claim whose
-  entry failed over 5% more often on seed A than the reigning record is known
-  to stops before the record is decoded (evaluator/early_stop.py). At stage A it applies Holm–Bonferroni
-  over the ranked tasks of each time category (evaluator/categories.py; v0.1
+  entry failed over 10% more often on seed A than the reigning record is known
+  to stops before the record is decoded (evaluator/early_stop.py). At stage A
+  it applies Holm–Bonferroni over the ranked tasks of each time category (evaluator/categories.py; v0.1
   has one category and 4 tasks) and the 5% bar, and lists the tasks that go on to
   seed B. At `final` it adds the seed-B replication test and the pooled 5%
   bar (and, from suite version 0.2, the condition that neither basis is more
@@ -1671,7 +1671,7 @@ def cmd_adjudicate(args):
     # attempt's settled tasks stay in the first run's envelope (official.py publish appends this one).
     out["protocol_reruns"] = protocol_reruns(a, b, verdicts)
     if stops:
-        out["stopped_early_tasks"] = list(stops)  # these claims use no attempt (official.py publish)
+        out["stopped_early_tasks"] = list(stops)  # for the ledger (official.py publish)
     out["fresh_seed_pair_tasks"] = [t for t, v in verdicts.items() if v.get("rerun_fresh_seed_pair")]
 
     # Set after the validity gate above, and before the hash, so the level is bound with the result.
