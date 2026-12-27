@@ -118,6 +118,8 @@ Not in force before v0.2 ([#215](https://github.com/unitaryfoundation/decoder-ch
 
 A time category holds an entry to about 1 or to 10 times the time of serial BP+LSD-0 ([#159](https://github.com/unitaryfoundation/decoder-challenge/issues/159)). `[[90,4,9]]` is ranked at 1x only because its best 10x baseline fails on about 0.5% of shots, too few for a new decoder to show an improvement. The shot budgets of the first four codes come from timings in the worker container, and their starting baselines from a tuning run ([`scouting/v02/RANKED.md`](scouting/v02/RANKED.md)). Those of the color code are still drafts ([`scouting/v02/COLOR.md`](scouting/v02/COLOR.md), [#181](https://github.com/unitaryfoundation/decoder-challenge/issues/181)).
 
+On `surface-memory.49-1-7` the 1x category is not a contest for faster decoders. EBP + PyMatching, the best baseline there, takes about 0.09 times serial BP+LSD-0's time in the official v0.1 runs, so it is the proposed first record in both categories ([#293](https://github.com/unitaryfoundation/decoder-challenge/issues/293)). What the 1x category adds is precision: 60,300 shots per basis and shard instead of 9,400, so it can detect smaller improvements. A decoder that takes between 1 and 10 times serial BP+LSD-0's time can only enter the 10x one.
+
 The color code is on this track because its model has errors that flip three or more detectors. It is not decomposed, so the BP baselines can read it and the matching ones of the surface track cannot. Its detectors carry coordinates (x, y, round, color and basis), for decoders that use the color structure.
 
 ## Reported-only tasks, from v0.2
