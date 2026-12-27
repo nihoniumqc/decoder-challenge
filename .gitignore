@@ -5,3 +5,4 @@ build/
 suite/tasks/*.stim
 suite/tasks/*.dem
 suite/tasks/*.emlint.json
+examples/onnxruntime/weights.npz
