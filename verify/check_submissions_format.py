@@ -1,7 +1,7 @@
 # Provenance: copied from unitaryfoundation/synthesis-challenge
 #   path: verify/check_submissions_format.py
 #   commit: 07896f457333dfe81903334aed01090c5ecc182a
-#   adapted: checks a whole decoder submission directory: the envelope's schema, form and decoder rules, its modules and its weights; circuit.txt rule dropped; track_id "all" for an entry on both tracks
+#   adapted: checks a whole decoder submission directory: the envelope's schema, form and decoder rules, its modules and its weights; circuit.txt rule dropped; track_id "all" for an entry on both tracks; challenge_version follows suite/suite.json, and an entry that has its official result keeps an earlier one
 """Check each submission a pull request adds: its envelope, its modules and its weights.
 
 For every submissions/<id>/ the change adds or modifies (or every directory
@@ -13,7 +13,11 @@ given with --files), this checks:
   refused outright if it drifted from schemas/PINS.json);
 * the decoder rules on top of the schema: challenge_id, challenge_version,
   training_regime, track_id, task_ids, claims, the decoder entry point and the
-  artifact, which names the decoder module and pins its SHA-256;
+  artifact, which names the decoder module and pins its SHA-256. The version is
+  the one in force in the trusted suite/suite.json, up to its last number. Only
+  an entry that has its official result may keep an earlier one: the trusted
+  board/results/<id>.json must record the digest of exactly these files, so a
+  new or edited entry never passes as an old one;
 * the files: at least one .py module, each valid UTF-8 without NUL bytes and
   at most MAX_MODULE_BYTES, with at most MAX_MODULES_BYTES of modules in
   total, and weights (.npz, .safetensors) of at most
@@ -49,11 +53,12 @@ sys.path.insert(0, os.path.join(ROOT, "evaluator"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import categories  # noqa: E402  the trusted checkout's own, as the rest of these checks
 import envelope_schema  # noqa: E402
+from check_result_bindings import tree_sha256  # noqa: E402
 import weights_format  # noqa: E402
 
 ENVELOPE_FILE = "submission.json"
 CHALLENGE_ID = "qec.decoder"
-VERSION_PREFIX = "0.1."
+RESULTS = os.path.join(ROOT, "board", "results")  # the trusted checkout's, never the submitted tree's
 REGIMES = ("general", "instance_specific")
 TRACKS = ("qldpc-memory", "surface-memory")
 ALL_TRACKS = "all"
@@ -77,6 +82,45 @@ def ranked_tasks(root=ROOT):
     for the same task in the 1x time category (evaluator/categories.py)."""
     with open(os.path.join(root, "suite", "suite.json"), encoding="utf-8") as f:
         return categories.ranked(json.load(f))
+
+
+def suite_version(root=ROOT):
+    """The version in force: ``version`` of suite/suite.json."""
+    with open(os.path.join(root, "suite", "suite.json"), encoding="utf-8") as f:
+        return json.load(f)["version"]
+
+
+def minor_version(version):
+    """(major, minor) of a version such as 0.2.0 or 0.2.0-draft; None when it has no such form."""
+    m = re.match(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.", version)
+    return (int(m[1]), int(m[2])) if m else None
+
+
+def has_result(path, results=RESULTS):
+    """Whether the submission directory at ``path`` is, byte for byte, the one an official run has judged:
+    ``results``, the trusted checkout's board/results/, holds a result of its id with its tree digest."""
+    sub_id = os.path.basename(os.path.normpath(path))
+    try:
+        with open(os.path.join(results, f"{sub_id}.json"), encoding="utf-8") as f:
+            return json.load(f).get("submission_tree_sha256") == tree_sha256(path)
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def version_problem(version, in_force, judged):
+    """None when an entry may declare ``version`` under suite version ``in_force``, else the reason.
+
+    ``judged``: the entry has its official result (has_result), so it may keep the version it was judged under."""
+    now, declared = minor_version(in_force), minor_version(version)
+    if now is None:
+        raise ValueError(f"suite version {in_force!r} is not <major>.<minor>.<patch>")
+    if declared == now or (judged and declared is not None and declared < now):
+        return None
+    why = f"challenge_version {version!r} must start with '{now[0]}.{now[1]}.'"
+    if declared is not None and declared < now:
+        why += (f": suite version {in_force} is in force, and only an entry unchanged since its official result "
+                "keeps an earlier version")
+    return why
 
 
 def changed_submissions(base, root):
@@ -157,8 +201,9 @@ def module_problem(name, data):
     return None
 
 
-def envelope_problems(env, sub_id, files, tasks):
-    """Every decoder rule ``env`` breaks, given the directory's {name: bytes} and the ranked task names."""
+def envelope_problems(env, sub_id, files, tasks, in_force, judged=False):
+    """Every decoder rule ``env`` breaks, given the directory's {name: bytes}, the ranked task names, the suite
+    version in force and whether the entry has its official result."""
     out = [f"submission.json: {m}" for m in envelope_schema.errors(env, envelope_schema.load())]
     if out:
         return out
@@ -167,8 +212,11 @@ def envelope_problems(env, sub_id, files, tasks):
     if env["challenge_id"] != CHALLENGE_ID:
         out.append(f"challenge_id must be {CHALLENGE_ID!r}")
     version = env["challenge_version"]
-    if not version.startswith(VERSION_PREFIX):
-        out.append(f"challenge_version {version!r} must start with {VERSION_PREFIX!r}")
+    why = version_problem(version, in_force, judged)
+    if why:
+        out.append(why)
+    if "oci_image" in env["artifact"]:  # the shared schema refuses it under 0.1 only
+        out.append("artifact.oci_image is not allowed: every decoder runs in the challenge's own image")
     if env.get("training_regime") not in REGIMES:
         out.append(f"training_regime must be one of {list(REGIMES)}")
     # One track, or "all" for an entry (a general decoder, or a baseline) that enters both.
@@ -223,8 +271,9 @@ def envelope_problems(env, sub_id, files, tasks):
     return out
 
 
-def check_dir(path, tasks):
-    """Every problem with the submission directory at ``path``."""
+def check_dir(path, tasks, in_force=None, results=RESULTS):
+    """Every problem with the submission directory at ``path``. ``in_force`` is the suite version, by default the
+    trusted checkout's, and ``results`` its board/results/."""
     sub_id = os.path.basename(os.path.normpath(path))
     files = {}
     for name in sorted(os.listdir(path)):
@@ -264,7 +313,7 @@ def check_dir(path, tasks):
     why = form_problem(text)
     if why:
         out.append(f"{ENVELOPE_FILE} is not in canonical form: {why}")
-    return out + envelope_problems(env, sub_id, files, tasks)
+    return out + envelope_problems(env, sub_id, files, tasks, in_force or suite_version(), has_result(path, results))
 
 
 def fix_dir(path):
@@ -291,9 +340,10 @@ def main(argv):
     else:
         dirs = sorted({rel if os.path.isdir(os.path.join(root, rel)) else os.path.dirname(rel) for rel in args.files})
     try:
-        tasks = ranked_tasks()
+        tasks, in_force = ranked_tasks(), suite_version()
+        version_problem(in_force, in_force, False)  # a suite version nobody can declare fails here
         envelope_schema.load()
-    except (OSError, KeyError, ValueError, envelope_schema.SchemaError) as e:
+    except (OSError, KeyError, TypeError, ValueError, envelope_schema.SchemaError) as e:
         print(f"could not load the trusted suite or schema: {e}; failing closed")
         return 1
 
@@ -308,7 +358,7 @@ def main(argv):
                 print(f"rewrote {rel}/{ENVELOPE_FILE}")
             except (ValueError, UnicodeDecodeError) as e:
                 print(f"could not rewrite {rel}/{ENVELOPE_FILE}: {e}")
-        bad += [(rel, why) for why in check_dir(path, tasks)]
+        bad += [(rel, why) for why in check_dir(path, tasks, in_force)]
 
     if not bad:
         print(f"submissions format ok ({len(dirs)} submission(s) checked)")

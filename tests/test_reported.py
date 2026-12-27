@@ -21,6 +21,7 @@ for d in ("evaluator", "runner", "freeze", "cli", "site", "verify"):
 import check_submissions_format  # noqa: E402
 import evaluate  # noqa: E402
 import official  # noqa: E402
+from test_official import redeclare  # noqa: E402
 import reported  # noqa: E402
 import site_data  # noqa: E402
 
@@ -262,6 +263,7 @@ def prepare(tiny, tmp_path, monkeypatch):
         doc.update(submission_id="my-decoder", authors=["@alice"], training_regime=regime, task_ids=tasks,
                    track_id="all" if len(tracks) > 1 else tracks[0])
         (cand / "submission.json").write_text(json.dumps(doc, indent=1, ensure_ascii=False) + "\n")
+        redeclare(cand, version)
         out = tmp_path / "plan.json"
         official.main(["prepare", "--candidate", str(tmp_path / "cand"), "--id", "my-decoder", "--commit", "ab" * 20,
                        "--out", str(out)])

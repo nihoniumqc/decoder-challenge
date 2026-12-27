@@ -137,7 +137,8 @@ def candidate_problems(d, sid):
     """Every reason the candidate directory ``d`` cannot be run as submission ``sid``. The rules are the
     trusted checkout's: the layout of check_submission_scope.py, all of check_submissions_format.py's
     check_dir (envelope schema and form, decoder rules, module syntax, size caps, weights safety), and
-    the fields the plan reads, checked again here so prepare never relies on an earlier job."""
+    the fields the plan reads, checked again here so prepare never relies on an earlier job. An entry of an
+    earlier suite version passes only as a rerun: unchanged since its official result on main (has_result)."""
     if d.is_symlink() or not d.is_dir():
         return [f"submissions/{sid}/ is not a directory in the candidate"]
     out = []
@@ -148,7 +149,7 @@ def candidate_problems(d, sid):
             out.append(f"{f.name} is not a file a submission may hold (submission.json, .py modules, .npz or .safetensors)")
     if out:
         return out
-    out = submission_format.check_dir(str(d), ranked_tasks())
+    out = submission_format.check_dir(str(d), ranked_tasks(), suite_version(), str(BOARD / "results"))
     if out:
         return out
     sub = json.loads((d / "submission.json").read_text())
