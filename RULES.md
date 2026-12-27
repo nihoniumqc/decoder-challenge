@@ -167,7 +167,7 @@ The leaders' decodes, seed B, the held-out codes and the reported-only tasks are
 
 ## Significant records
 
-Within a `(task, training_regime)`, the **reigning record** is the latest accepted significant record. From v0.2, a task in the 1x category counts here as a task of its own ("Time categories", above). It starts as the best pinned baseline on that task. A valid entry that is not a significant record is listed, but never replaces the leader: point estimates on different fresh seeds do not define a ranking.
+Within a `(task, training_regime)`, the **reigning record** is the latest accepted significant record. From v0.2, a task in the 1x category counts here as a task of its own ("Time categories", above). It starts as the best pinned baseline on that task. From v0.2, if the maintainers pin a stronger baseline on a task, it becomes the reigning record only where a pinned baseline still holds it. It never replaces a significant record. A valid entry that is not a significant record is listed, but never replaces the leader: point estimates on different fresh seeds do not define a ranking.
 
 A `general` entry that becomes a significant record also replaces the `instance_specific` leader on that task if it passes the three conditions below against that leader too, on the same seed-A and seed-B shots. For seed A, the comparisons against the `instance_specific` leaders are their own Holm–Bonferroni family of the 4 ranked tasks at the same family-wise α = 0.01, built the same way (an unclaimed or DNF task enters with p = 1). It is separate from the family against the reigning records, not one family of eight. The effect-size bar and the seed-B replication at α = 0.05 then apply against the `instance_specific` leader as they do against the reigning record. The evaluator therefore decodes the `instance_specific` leader in the same run when it differs from the `general` one. An `instance_specific` record never replaces the `general` leader.
 
@@ -189,7 +189,7 @@ Claims on one `(task, training_regime)` are judged one at a time. No official ru
 
 The four v0.1 tasks stay ranked in v0.2. When it comes into force:
 
-- **Verdicts stand.** A result published under v0.1 keeps its verdict and stays on the board. If the maintainers run the entry again under v0.2, the new result takes its place, and the entry's page links the earlier run. A later re-score uses the rules it was judged by, never those that start with v0.2.
+- **Verdicts stand.** A result published under v0.1 keeps its verdict and stays on the board. The maintainers run only the baselines again under v0.2. A baseline's new result takes the place of the old one, and its page links the earlier run. A later re-score uses the rules it was judged by, never those that start with v0.2.
 - **10x records carry over.** A v0.1 task keeps its name in the 10x category, and the switch itself moves no record: [`board/leaders.json`](board/leaders.json) still names the reigning record in each training regime. On 26 December 2026 all four were still the initial records listed in "Shot budgets", below. A new claim is judged by a paired test on fresh shots that both decoders decode, never against the record's v0.1 failure rate.
 - **1x records start new.** No v0.1 result counts in the 1x category, whatever its time. Each 1x record starts as described in "Time categories".
 - **Attempts start again.** These tasks have no version of their own, so they take the suite's, and v0.1 attempts do not count under v0.2.
