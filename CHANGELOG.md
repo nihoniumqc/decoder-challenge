@@ -24,6 +24,7 @@ Not in force. These changes apply once `version` in `suite/suite.json` is 0.2.0 
 ### Time categories
 
 - A task can have two records: the most accurate decoder within 10× serial BP+LSD-0's time, as before, and the most accurate within 1×. The second is named `<track>.<code>.1x` and has its own shot budget, cap, reigning records and three attempts per author. A task can be ranked in one category only. In the 1x category, an entry's time over all its shards may be at most 1.05 times serial BP+LSD-0's, on seed A and on seeds A and B pooled, and a single shard is stopped at 1.5 times ([#159](https://github.com/unitaryfoundation/decoder-challenge/issues/159)).
+- A decoder entered in one category can be entered later in the other, as a new entry on fresh shots ([#292](https://github.com/unitaryfoundation/decoder-challenge/issues/292)).
 - Each category is a Holm–Bonferroni family of its own at family-wise α = 0.01. Results published before keep the family they were judged in ([#159](https://github.com/unitaryfoundation/decoder-challenge/issues/159)).
 
 ### Running a decoder

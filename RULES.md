@@ -94,7 +94,7 @@ A task in the 10x category keeps its name, such as `qldpc-memory.72-12-6`. In th
 - **The reference itself**, serial BP+LSD-0, can hold a 1x record. The 5% keeps it within the limit, and a claimant gets the same 5%.
 - **Calibration.** The calibration decode may take up to 1.5× its share of the shot budget's longest allowed serial time. For a slow code this is longer than the 1,350 s above.
 
-**Entering both.** An entry may claim a task in both categories at once. Each claim is decoded on its own shots, judged on its own and uses one attempt in its own category. No record moves from one category to the other by itself. The same decoder cannot be entered again later for the other category, so name both from the start.
+**Entering both.** An entry may claim a task in both categories at once. Each claim is decoded on its own shots, judged on its own and uses one attempt in its own category. No record moves from one category to the other by itself. A decoder entered in one category can be entered later in the other, unchanged and under a new id: that is a new entry, with fresh shots, and a claim there uses that category's attempts.
 
 Held-out codes and reported-only tasks keep the 10× limit for every entry.
 
