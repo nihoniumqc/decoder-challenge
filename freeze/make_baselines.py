@@ -2,19 +2,23 @@
 
     python freeze/make_baselines.py --revision COMMIT [--authors @a @b]
     python freeze/make_baselines.py --revision COMMIT --relay SETTING --tasks TASK [TASK ...]
+    python freeze/make_baselines.py --revision COMMIT --only NAME --tasks TASK [TASK ...]
 
 Each baseline in suite.json becomes submissions/baseline-<name>/ with a
 self-contained decoder.py (baselines/baselines.py with its settings as pinned
 in suite.json, and no sweep variants) and a submission.json marked
 `"baseline": true`. It then goes through the same pull request, preflight,
-official run and board as any other entry. Run once, at freeze, after
-max_iter is pinned; submissions are immutable afterwards.
+official run and board as any other entry. This form was run once, at the
+freeze of v0.1, and is refused from suite version 0.2: submissions are immutable.
 
 The second form writes one Relay-BP setting that suite.json does not pin, for the
 ranked tasks it names, as submissions/baseline-<setting>/ (issue #241). SETTING is a
 Relay-BP decoder of baselines.py, such as relay_nconv5, or a name of the tuning grid,
 such as relay_n1_g035_sf (sweep.tune_name). It chooses nothing: which setting holds
 which record is decided from the measurements.
+
+The third form enters a baseline of suite.json on the ranked tasks it names, from suite
+version 0.2 on, under an id with the version: submissions/baseline-<name>-v02/ (issue #218).
 
 Standard library only, baselines.py read as text: evaluator/official.py's prepare job
 calls decoder_source without the pinned environment.
@@ -89,37 +93,54 @@ def write_entry(name, attr, tasks, track, description, suite, args):
     print(d.relative_to(ROOT), len(tasks), "tasks")
 
 
+def settings_of(name, b, max_iter):
+    return b["settings"] + ("" if "matching" in name or name == "relaybp" else f", max_iter {max_iter}")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--revision", required=True, help="the commit whose baselines.py this copies")
     ap.add_argument("--authors", nargs="+", default=["@MathysRennela", "@vprusso"])
     which = ap.add_mutually_exclusive_group()
-    which.add_argument("--only", nargs="+", help="write only these baseline names from suite.json")
+    which.add_argument("--only", nargs="+", help="write only these baseline names from suite.json; one, with --tasks")
     which.add_argument("--relay", metavar="SETTING", help="write this Relay-BP setting instead, for --tasks")
-    ap.add_argument("--tasks", nargs="+", help="with --relay: the ranked names it enters, <track>.<code>[.1x]")
+    ap.add_argument("--tasks", nargs="+", help="with --relay or --only: the ranked names it enters, <track>.<code>[.1x]")
     args = ap.parse_args(argv)
-    if bool(args.relay) != bool(args.tasks):
-        ap.error("--relay and --tasks go together")
+    if args.relay and not args.tasks or args.tasks and not (args.relay or len(args.only or []) == 1):
+        ap.error("--tasks goes with --relay, or with --only and one name")
     suite = json.loads((ROOT / "suite" / "suite.json").read_text())
     max_iter = suite["max_iter"]
     if not isinstance(max_iter, int):
         raise SystemExit("suite.json has no pinned max_iter yet")
-    if args.relay:
+    later = categories.in_force(suite["version"])
+    if later and not args.tasks:
+        raise SystemExit(f"suite {suite['version']}: the entries of v0.1 never change, so name one baseline and its tasks")
+    unknown = sorted(set(args.only or []) - set(suite["baselines"]))
+    if unknown:
+        raise SystemExit(f"unknown baseline(s): {unknown}")
+    if args.tasks:
         unknown = sorted(set(args.tasks) - set(categories.ranked(suite)))
         if unknown:
             raise SystemExit(f"not ranked in suite {suite['version']}: {unknown}")
-        name, tasks = args.relay.replace("_", "-"), list(dict.fromkeys(args.tasks))
+        tasks = list(dict.fromkeys(args.tasks))
+        if args.relay:
+            name, attr = args.relay.replace("_", "-"), args.relay
+        else:
+            b = suite["baselines"][args.only[0]]
+            off = [t for t in tasks if t.split(".", 1)[0] not in b["tracks"]]
+            if off or not later:
+                raise SystemExit(f"{args.only[0]} is not a baseline of {off}" if off else
+                                 "--only with --tasks starts with suite version 0.2")
+            name, attr = f"{args.only[0]}-v{''.join(suite['version'].split('.')[:2])}", b["module"].split(":", 1)[1]
         if (ROOT / "submissions" / f"baseline-{name}").exists():
             raise SystemExit(f"submissions/baseline-{name}/ exists already, and a merged entry never changes")
         tracks = {t.split(".", 1)[0] for t in tasks}
-        write_entry(name, args.relay, tasks, tracks.pop() if len(tracks) == 1 else "all",
-                    f"Relay-BP, {args.relay} = {relay_call(args.relay)}", suite, args)
+        write_entry(name, attr, tasks, tracks.pop() if len(tracks) == 1 else "all",
+                    f"Relay-BP, {attr} = {relay_call(attr)}" if args.relay else settings_of(args.only[0], b, max_iter),
+                    suite, args)
         return
     selected = suite["baselines"]
     if args.only:
-        unknown = sorted(set(args.only) - set(selected))
-        if unknown:
-            raise SystemExit(f"unknown baseline(s): {unknown}")
         selected = {k: selected[k] for k in args.only}
     for name, b in selected.items():
         tasks = []
@@ -127,9 +148,8 @@ def main(argv=None):
             task = t["id"].rsplit("-", 2)[0]
             if t["role"] in ("scored", "reference") and t["track"] in b["tracks"] and task not in tasks:
                 tasks.append(task)
-        settings = b["settings"] + ("" if "matching" in name or name == "relaybp" else f", max_iter {max_iter}")
         write_entry(name, b["module"].split(":", 1)[1], tasks, b["tracks"][0] if len(b["tracks"]) == 1 else "all",
-                    settings, suite, args)
+                    settings_of(name, b, max_iter), suite, args)
 
 
 if __name__ == "__main__":

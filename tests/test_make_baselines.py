@@ -51,7 +51,7 @@ def test_a_written_entry_passes_the_checks_and_decodes_like_baselines_py(root, t
     assert sorted(f.name for f in d.iterdir()) == ["decoder.py", "submission.json"]
     assert F.check_dir(str(d), F.ranked_tasks()) == []
     sub = json.loads((d / "submission.json").read_text())
-    assert sub["baseline"] is True and sub["task_ids"] == [f"{t}@0.1.0" for t in TASKS]
+    assert sub["baseline"] is True and sub["task_ids"] == [f"{t}@0.2.0" for t in TASKS]
     assert f"{setting} = relay(" in sub["description"] and sub["track_id"] == "qldpc-memory"
     dem, dets = model
     dem.to_file(tmp_path / "m.dem")
@@ -99,10 +99,12 @@ def test_the_pinned_baselines_get_no_extra_line():
 
 
 def test_the_1x_names_can_be_entered_once_the_suite_ranks_them(root):
+    f = root / "suite" / "suite.json"
+    now = f.read_text()
+    f.write_text((ROOT / "tests" / "data" / "suite-0.1.0.json").read_text())
     with pytest.raises(SystemExit, match="not ranked in suite 0.1.0"):
         write(root, "relay_nconv5", [TASKS[0] + ".1x"])
-    f = root / "suite" / "suite.json"
-    f.write_text(json.dumps({**json.loads(f.read_text()), "version": "0.2.0"}))
+    f.write_text(now)
     sub = json.loads((write(root, "relay_nconv5", [TASKS[0] + ".1x"]) / "submission.json").read_text())
     assert sub["task_ids"] == [TASKS[0] + ".1x@0.2.0"]
 
@@ -112,6 +114,26 @@ def test_a_name_that_is_no_relay_setting_is_refused(root, name):
     with pytest.raises(SystemExit, match="neither a Relay-BP decoder"):
         write(root, name)
     assert not (root / "submissions").exists()
+
+
+def test_a_pinned_baseline_enters_v0_2_under_a_new_id(root):
+    """The merged entries of v0.1 never change (issue #218)."""
+    def make(name, *tasks):
+        make_baselines.main(["--revision", REVISION, "--only", name, "--tasks", *tasks])
+        return root / "submissions" / f"baseline-{name}-v02"
+    d = make("relaybp", "qldpc-memory.130-14-6", "color-memory.37-1-7")
+    sub = json.loads((d / "submission.json").read_text())
+    assert F.check_dir(str(d), F.ranked_tasks()) == [] and sub["baseline"] is True and sub["track_id"] == "all"
+    assert sub["task_ids"] == ["qldpc-memory.130-14-6@0.2.0", "color-memory.37-1-7@0.2.0"]
+    assert (d / "decoder.py").read_text() == make_baselines.decoder_source("relaybp", 30)
+    with pytest.raises(SystemExit, match="exists already"):
+        make("relaybp", TASKS[0])
+    with pytest.raises(SystemExit, match="is not a baseline of"):
+        make("ebpmatching", TASKS[0])
+    with pytest.raises(SystemExit, match="unknown baseline"):
+        make("relaybq", TASKS[0])
+    with pytest.raises(SystemExit):  # two baselines cannot share one list of tasks
+        make_baselines.main(["--revision", REVISION, "--only", "bplsd0", "bposd0", "--tasks", TASKS[0]])
 
 
 def test_an_existing_entry_is_never_rewritten(root):

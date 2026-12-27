@@ -1133,31 +1133,35 @@ FAQ = [
      "fail, pooled over the X and Z memory bases. It is the only ranked number. Here a decoder is a "
      f"<code>sinter.Decoder</code> in pure Python (<a href='{REPO}/SUBMIT.md'>SUBMIT.md</a>)."),
     ("Which codes and noise levels are used?",
-     "Every task is a memory experiment from the QEC Challenge board "
+     "Every task is a memory experiment, and all but the color code's come from the QEC Challenge board "
      "(<a href='https://github.com/unitaryfoundation/qldpc-challenge'>qldpc-challenge</a>), read at a pinned "
-     "commit, with as many rounds as the code distance. The qLDPC track, the flagship, has three codes with "
-     "different constructions: a [[72,12,6]] bivariate bicycle code, a [[56,6,7]] two-block group-algebra code and a "
-     "[[48,4,7]] generalized bicycle code with a one-flag syndrome circuit. The [[49,1,7]] rotated surface code is a "
+     "commit, with as many rounds as the code distance. The qLDPC track, the flagship, has seven codes with "
+     "different constructions, from a [[48,4,7]] generalized bicycle code to a [[130,14,6]] lifted-product code. "
+     "Two of them, [[90,4,9]] and [[104,30,8]], are ranked in the 1x time category only. A [[37,1,7]] 2D color code "
+     "has a track of its own. The [[49,1,7]] rotated surface code is a "
      "ranked reference. Its initial reigning record is EBP+PyMatching, matching with weights from extrinsic belief "
-     "propagation, which failed 23.0% less often than BeliefMatching on 1,320,000 held-out shots. The noise is the board's uniform circuit-level recipe, rescaled to each task's physical error rate. More codes "
-     "join in v0.2."),
+     "propagation, which failed 23.0% less often than BeliefMatching on 1,320,000 held-out shots. The noise is the board's uniform circuit-level recipe, rescaled to each task's physical error rate."),
+    ("What are the time categories?",
+     "A task can have two records: the most accurate decoder within 10&times; the time of serial BP+LSD-0 on the "
+     "same shots, and the most accurate within 1&times;. The second has a name ending in <code>.1x</code>, with its "
+     "own shot budget, reigning records and attempts. A fast decoder can enter both."),
     ("What is the difference between general and instance-specific?",
      "A <code>general</code> decoder works from the detector error model alone. An <code>instance_specific</code> "
      "decoder was tuned or trained on these tasks. Each submission declares one, and the two are ranked "
-     "separately. v0.1 checks the declaration with a code review and public smoke checks on codes in no ranked task. A "
+     "separately. The declaration is checked with a code review and public smoke checks on codes in no ranked task. A "
      "<code>general</code> record also replaces the instance-specific leader if it beats that leader under the "
-     "same rule; an instance-specific record never replaces the general leader. From v0.2, each official run also "
+     "same rule; an instance-specific record never replaces the general leader. Each official run also "
      "scores a <code>general</code> entry on codes drawn at random from a public pool of codes that are in no task. "
      "Its page shows the results, which are never ranked."),
     ("Can a decoder use compiled code?",
      "Only through the packages in the shared image. Entries are pure Python, and submitted native code and custom "
      "images are not accepted. Anyone can ask for a public compiled package to be added, and approved ones can join "
-     f"the image from v0.2 (<a href='{REPO}/RULES.md'>RULES.md</a>, \"Compiled packages\")."),
+     f"the image (<a href='{REPO}/RULES.md'>RULES.md</a>, \"Compiled packages\")."),
     ("Why does a record need a significance test?",
      "Each entry is scored on its own fresh shots, and the LFR of a few hundred or a few thousand shots varies by "
      "chance. A lower point estimate is therefore not enough to replace the reigning record. A significant record "
      "must beat the reigning record in a paired test on the same shots (seed A), with the family-wise error held at "
-     "0.01 over the four ranked tasks, cut the LFR by at least 5%, and then replicate on a second set of fresh "
+     "0.01 over the ranked tasks of its time category, cut the LFR by at least 5%, and then replicate on a second set of fresh "
      f"shots (seed B). <a href='rules.html'>Rules</a> gives the details."),
     ("What does the minimum detectable effect mean?",
      "It is the smallest true reduction in LFR that becomes a significant record with 80% probability under the "
@@ -1166,7 +1170,7 @@ FAQ = [
      "board states the reduction the frozen budget can detect."),
     ("What does DNF mean?",
      "Did not finish: the decoder did not decode every shot within the task's time cap. No partial run is ever "
-     "scored. The cap is 10&times; the wall-clock of serial BP+LSD-0 on the task's shot budget, calibrated in the "
+     "scored. In the 10x category the cap is 10&times; the wall-clock of serial BP+LSD-0 on the task's shot budget, calibrated in the "
      "same job on the same CPU, so a slow runner does not count against you. A DNF becomes final only after one "
      "rerun on the same inputs on a fresh runner."),
     ("What can my decoder use?",
@@ -1174,7 +1178,7 @@ FAQ = [
      "<code>pymatching</code>, <code>ldpc</code>, <code>numpy</code>, <code>scipy</code>, <code>numba</code> and "
      "<code>relay-bp</code>), and optional weights of at most 10 MB as <code>.npz</code> or "
      "<code>.safetensors</code>. It runs on one CPU, with no network and a read-only file system. Custom images, "
-     "native builds and GPUs are out of scope for v0.1. It must give the same predictions for the same shots, "
+     "native builds and GPUs are out of scope. It must give the same predictions for the same shots, "
      "whatever their order."),
     ("What happens after I open a pull request?",
      "The checks run without secrets: the trust-boundary checks, and a preflight that runs your decoder for a few "
@@ -1182,10 +1186,10 @@ FAQ = [
      "commit. Its result arrives as a separate pull request that adds your entry to the board. Do not push to "
      "your pull request after the official run starts: the result is bound to the evaluated commit."),
     ("How many attempts do I get?",
-     "Each author has at most three official significant-record attempts per task and task version, shared "
+     "Each author has at most three official significant-record attempts per task, time category and task version, shared "
      "across both regimes, failed attempts included. Every attempt and its outcome is in the public "
      "<a href='attempts.html'>attempt ledger</a>. An entry that claims no record is listed without using an "
-     "attempt. From v0.2, a claim stops early if the entry fails over 10% more often on its first shots than the "
+     "attempt. A claim stops early if the entry fails over 10% more often on its first shots than the "
      "reigning record is known to. Your first three stopped claims per task and task version use no attempt, and each "
      "later one uses one."),
     ("Can an AI agent help?",
@@ -1193,10 +1197,10 @@ FAQ = [
      "<code>provenance.agent_harness</code>, never as an author; the authors are the people responsible. "
      f"<a href='{REPO}/AGENTS.md'>AGENTS.md</a> is the guide for an agent working on your behalf."),
     ("Are the results final?",
-     "Yes, unless they are labelled draft. The v0.1 suite is frozen, so its shot budgets, caps, baselines and "
+     "Yes, unless they are labelled draft. The suite is frozen, so its shot budgets, caps, baselines and "
      "significance rules no longer change, and a later change becomes a new version. A draft result was judged "
-     "before the freeze: it stays on the board as history, and a draft record never replaces a reigning record. "
-     "The maintainers rerun the entries merged before the freeze, at no cost to their authors' attempts."),
+     "before the freeze of v0.1: it stays on the board as history, and a draft record never replaces a reigning record. "
+     "A result judged under v0.1 keeps its verdict under v0.2."),
 ]
 
 

@@ -226,6 +226,7 @@ def test_no_reader_of_the_ranked_tasks_takes_a_reported_one(tmp_path, monkeypatc
     common, cli = by_path("freeze_common", "freeze/common.py"), by_path("cli_decoder", "cli/decoder.py")
     baselines = by_path("freeze_make_baselines", "freeze/make_baselines.py")
     ranked = evaluate.ranked_tasks()
+    tasks = {n.removesuffix(".1x") for n in ranked}  # the freeze scripts measure a task, not a time category
     doc = {**SUITE, "tasks": SUITE["tasks"] + [t for e in ENTRIES for t in reported.tasks(e)]}
     (tmp_path / "suite").mkdir()
     (tmp_path / "suite" / "suite.json").write_text(json.dumps(doc))
@@ -233,7 +234,7 @@ def test_no_reader_of_the_ranked_tasks_takes_a_reported_one(tmp_path, monkeypatc
     monkeypatch.setattr(evaluate, "suite", lambda: doc)
     monkeypatch.setattr(official, "SUITE", tmp_path / "suite" / "suite.json")
     monkeypatch.setattr(common, "suite", lambda: doc)
-    assert evaluate.ranked_tasks() == official.ranked_tasks() == common.ranked_task_names() == ranked
+    assert evaluate.ranked_tasks() == official.ranked_tasks() == ranked and set(common.ranked_task_names()) == tasks
     assert [t for t, _ in cli.ranked_tasks(doc)] == ranked == check_submissions_format.ranked_tasks(str(tmp_path))
     assert list(site_data.load_board(tmp_path)["tasks"]) == ranked
     source_text = pathlib.Path(baselines.__file__).read_text()

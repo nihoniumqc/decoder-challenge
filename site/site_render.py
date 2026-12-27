@@ -322,7 +322,7 @@ def draft_banner(status):
     """The banner every page carries while the suite is not frozen."""
     if status == "frozen":
         return ""
-    return ("<div class=draftbar><div class=wrap><b>Draft.</b> The v0.1 suite is not frozen: shot budgets, caps, "
+    return ("<div class=draftbar><div class=wrap><b>Draft.</b> The suite is not frozen: shot budgets, caps, "
             "the baselines' iteration count and the significance bar can still change, and no result here is "
             "final.</div></div>")
 

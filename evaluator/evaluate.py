@@ -390,7 +390,7 @@ def calibrate_cap(run, tids, dets, shots, nominal, multiplier=CAP_MULTIPLIER):
 
 
 # (track, name of the check, suite.json's list of its models): the undecomposed code in no task that a `general`
-# entry on the track is tested on. color-memory has tasks from suite version 0.2 (suite/next.json).
+# entry on the track is tested on. color-memory has tasks from suite version 0.2.
 OUT_OF_SUITE = (("qldpc-memory", "out_of_suite_qldpc", "out_of_suite_tasks"),
                 ("color-memory", "out_of_suite_color", "out_of_suite_color_tasks"))
 

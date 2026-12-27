@@ -11,6 +11,7 @@ import json
 import math
 import os
 import pathlib
+import re
 import stat
 import subprocess
 import sys
@@ -38,6 +39,11 @@ CODE_TEXT = {
     "56-6-7": "Two-block group-algebra (coset) code, unflagged syndrome circuit.",
     "48-4-7": "Generalized bicycle code, one-flag syndrome circuit.",
     "49-1-7": "Rotated surface code, decomposed model so matching decoders apply.",
+    "102-8-6": "Planar code with open boundaries.",
+    "130-14-6": "Lifted-product code.",
+    "90-4-9": "Code with weight-5 checks.",
+    "104-30-8": "Pair-partition code with weight-8 checks.",
+    "37-1-7": "Triangular 2D color code, superdense syndrome circuit.",
 }
 
 
@@ -56,7 +62,12 @@ BASELINE_METHODS = {
 def method_name(key):
     """A pinned baseline's method name from its suite key or its submission id, or None."""
     key = str(key or "")
-    return BASELINE_METHODS.get(key[len("baseline-"):] if key.startswith("baseline-") else key)
+    if not key.startswith("baseline-"):
+        return BASELINE_METHODS.get(key)
+    name = key[len("baseline-"):]
+    if re.fullmatch(r"relay-n[a-z0-9-]*", name):  # a Relay-BP setting of its own (freeze/make_baselines.py --relay)
+        return "Relay-BP " + name[len("relay-"):].replace("-", "_")
+    return BASELINE_METHODS.get(re.sub(r"-v\d+$", "", name))  # baseline-<name>-v02 is that baseline from suite version 0.2
 
 
 def leader_name(lead):

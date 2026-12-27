@@ -2,7 +2,7 @@
 
 **Status, 27 December 2026:** the four codes are tuned ([51689233132](https://github.com/unitaryfoundation/decoder-challenge/actions/runs/51689233132)) and today's baselines are timed on them ([51689243096](https://github.com/unitaryfoundation/decoder-challenge/actions/runs/51689243096)). No job failed. The results and picks are in [RANKED.md](RANKED.md). The confirm run of the four codes is skipped, by a maintainer's decision: their picks are used as they are. The timing of the v0.1 tasks is prepared. No run of the color code has started on GitHub. Its tuning is waiting in a queue on a local machine, and its GitHub run is needed only if that falls through. Each further step needs a maintainer's approval.
 
-These runs decide two things for each new ranked task of v0.2: which decoder holds the first record, and how many shots an official run decodes. `suite/next.json` already holds the results for the four codes, and the 1x budgets of the v0.1 tasks from the official v0.1 runs ([#274](https://github.com/unitaryfoundation/decoder-challenge/pull/274)). The color code's numbers there are still estimates. This plan joins the runs of [RANKED.md](RANKED.md) (four codes, [#215](https://github.com/unitaryfoundation/decoder-challenge/issues/215)) and [COLOR.md](COLOR.md) (the color code, [#181](https://github.com/unitaryfoundation/decoder-challenge/issues/181)), and where the order differs, this file holds. The two sets share no code, so joining them saves no decoding. It gives one place to approve them, and each chosen decoder is timed once.
+These runs decide two things for each new ranked task of v0.2: which decoder holds the first record, and how many shots an official run decodes. `suite/suite.json` already holds the results for the four codes, and the 1x budgets of the v0.1 tasks from the official v0.1 runs ([#274](https://github.com/unitaryfoundation/decoder-challenge/pull/274)). The color code's numbers there are still estimates. This plan joins the runs of [RANKED.md](RANKED.md) (four codes, [#215](https://github.com/unitaryfoundation/decoder-challenge/issues/215)) and [COLOR.md](COLOR.md) (the color code, [#181](https://github.com/unitaryfoundation/decoder-challenge/issues/181)), and where the order differs, this file holds. The two sets share no code, so joining them saves no decoding. It gives one place to approve them, and each chosen decoder is timed once.
 
 | Step | What runs | Jobs | Core-hours | Status |
 | --- | --- | ---: | ---: | --- |
@@ -41,5 +41,5 @@ gh workflow run scout.yml --ref main -f stage=timing -f config=scout_v01   # not
 ## Afterwards
 
 - Record the results here and in the two reports.
-- Replace the color code's budgets, caps and `baselines` in `suite/next.json`, and those of any task whose timing changes the pick.
+- Replace the color code's budgets and caps in `suite/suite.json` and its first records in `board/leaders.json`, and those of any task whose timing changes the pick.
 - Add the baseline entries that the picks need ([#241](https://github.com/unitaryfoundation/decoder-challenge/issues/241)).

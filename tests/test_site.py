@@ -794,7 +794,8 @@ def freeze_tree(tmp_path):
 
 def test_the_freeze_runs_shot_counts():
     board = site_data.load_board(ROOT)
-    assert {t: site_data.freeze_shots(board, t) for t in board["tasks"]} == {
+    # v0.2's own tasks were in no freeze run.
+    assert {t: n for t in board["tasks"] if (n := site_data.freeze_shots(board, t))} == {
         QL: 16_000, "qldpc-memory.56-6-7": 16_000, "qldpc-memory.48-4-7": 16_000, SURF: 1_320_000}
     assert "failures in 1,320,000 on the surface task" in board["main_run"]["_comment"]
     # The rates the file rounds are those of the counts its comment gives.
@@ -917,14 +918,15 @@ def test_the_detection_table_in_the_rules_matches_the_suite_and_the_confirm_runs
     best = json.loads((ROOT / "freeze" / "main_run.json").read_text())["best_baseline"]
     rows = re.findall(r"^\| `([\w.-]+)` \| ([\d,]+) \| [^|]+ \| ([\d.]+)% \| ([\d,]+) \| ([\d.]+)% \| ([\d.]+)% \| [\d.]+ \|$",
                       (ROOT / "RULES.md").read_text(), re.M)
-    assert [r[0] for r in rows] == list(suite["shots_per_basis"])
+    assert [r[0] for r in rows] == list(best)
+    level = site_limits.alpha_a(site_data.load_board(ROOT), QL)
     for task, shots, lfr, failures, near, far in rows:
         assert int(shots.replace(",", "")) == suite["shots_per_basis"][task]
         assert float(lfr) == pytest.approx(100 * best[task]["lfr"])
         expected = 2 * suite["shots_per_basis"][task] * suite["shards"] * best[task]["lfr"]
         assert int(failures.replace(",", "")) == round(expected)
         for shown, r in ((near, 0.3), (far, 1.0)):
-            assert float(shown) == pytest.approx(100 * site_limits.mde(expected, r), abs=0.0501)
+            assert float(shown) == pytest.approx(100 * site_limits.mde(expected, r, level), abs=0.0501)
 
 
 def test_the_chance_of_a_record_never_exceeds_one():
@@ -953,7 +955,7 @@ def test_cards_and_task_pages_show_the_improvement_the_budget_can_detect(tmp_pat
     (root / "suite" / "suite.json").write_text(json.dumps(suite))
     build.build(tmp_path / "out", root=root)
     assert "<dd>none for a decoder that fails much like" in card(read(tmp_path, "index.html"), small)
-    suite["shots_per_basis"][small] = 3_018  # 41 expected failures, where a normal approximation finds none
+    suite["shots_per_basis"][small] = 3_400  # 46 expected failures, where a normal approximation finds none
     (root / "suite" / "suite.json").write_text(json.dumps(suite))
     build.build(tmp_path / "out", root=root)
     assert "<dd>29% for a decoder that fails much like" in card(read(tmp_path, "index.html"), small)
@@ -1016,7 +1018,7 @@ def test_every_track_has_a_title(tmp_path):
     assert set(site_data.TRACK_TITLES) == set(site_data.TRACKS)
     build.build(tmp_path / "out", root=tree(tmp_path))
     assert "<h2>qLDPC memory</h2>" in read(tmp_path, "index.html")
-    assert "Color-code memory" not in read(tmp_path, "index.html")  # no task before suite version 0.2 (issue #278)
+    assert "<h2>Color-code memory</h2>" in read(tmp_path, "index.html")  # from suite version 0.2 (issue #278)
     assert "<dd>qLDPC memory (<code>qldpc-memory</code>)</dd>" in read(tmp_path, f"tasks/{QL}.html")
 
 
