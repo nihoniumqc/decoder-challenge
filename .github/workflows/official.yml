@@ -22,7 +22,7 @@ run-name: official ${{ inputs.submission_id }}
 #              at most 20 jobs at once, and the shards are pooled before the test. Fresh seeds, the claimant under that runner's calibrated cap
 #   leader-a   the reigning record on the same shots, in its own job under its own runner's cap, so no
 #              job holds two decoders near the cap (a hosted job lasts at most 6 hours). From suite version 0.2,
-#              not for an unclaimed task whose reigning record is the entry itself: stage-a's decode is both
+#              for the claimed tasks alone: no verdict reads it on the others
 #   rerun-a    a DNF claimant, or the DNF reigning record of a claimed task, once more on the same
 #              inputs on a fresh runner (planned by dnf-a once stage-a and leader-a are done). A
 #              reigning record still DNF ends the run with a verdict that owes that claim a fresh
@@ -442,7 +442,7 @@ jobs:
       matrix: ${{ fromJSON(needs.prepare.outputs.reported) }}
     steps: *evaluator
 
-  # Skipped when the entry is itself the reigning record of every task it runs (from suite version 0.2).
+  # Skipped when the entry claims no task (from suite version 0.2).
   leader-a:
     needs: [prepare, stage-a]
     if: fromJSON(needs.prepare.outputs.leader).include[0] != null

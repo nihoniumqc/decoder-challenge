@@ -70,15 +70,15 @@ def test_before_0_2_the_record_is_decoded_as_before(tmp_path, board, capsys, ver
     assert matrix(tmp_path, capsys) == [(t, k) for t in (TASK, OTHER) for k in range(16)]
 
 
-def test_a_claimed_task_and_another_entrys_record_are_decoded(tmp_path, board, capsys):  # noqa: F811
+def test_the_record_is_decoded_for_a_claimed_task_only(tmp_path, board, capsys):  # noqa: F811
     set_version("0.2.0")
     leaders = json.loads((board / "leaders.json").read_text())
     leaders["leaders"][f"{OTHER}|general"] = {"id": "x", "submission": "submissions/x", "decoder": "m:d"}
     (board / "leaders.json").write_text(json.dumps(leaders))
     assert prepare(baseline(tmp_path), tmp_path, sid=BASELINE)["own_records"] == [TASK]
-    assert matrix(tmp_path, capsys) == [(OTHER, k) for k in range(16)]
+    assert matrix(tmp_path, capsys) == []  # another entry holds the other record, which nothing here reads
     assert "own_records" not in prepare(baseline(tmp_path, claims=[TASK]), tmp_path, sid=BASELINE)
-    assert len(matrix(tmp_path, capsys)) == 32
+    assert matrix(tmp_path, capsys) == [(TASK, k) for k in range(16)]
 
 
 @pytest.mark.parametrize("change", ["code", "extra module", "not a baseline"])

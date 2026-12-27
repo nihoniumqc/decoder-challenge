@@ -28,7 +28,8 @@ makes the task DNF: partial results are never scored.
   claimant in one container under that cap, and writes the task's result.
   An official run decodes the reigning record on the same shots in a job of
   its own (--leader-only, on the archived inputs), under its own runner's
-  cap, unless the entry is that record itself (own_record); without --claimant-only, as in development, both run here. A DNF
+  cap. From suite version 0.2 it does so on the claimed tasks alone, and an
+  entry that is the record itself gives its row (own_record). Without --claimant-only, as in development, both run here. A DNF
   claimant or reigning record is decoded once more on the same inputs on a
   fresh runner (--inputs-from, with --claimant-only or --leader-rerun). From
   suite version 0.2, the claimant's first shard on seed A also decodes a
@@ -1293,6 +1294,12 @@ def leader_is_missing(r):
             and not any(d.get("role") == "leader_is" for d in r.get("dropped", [])))
 
 
+def leader_missing(r):
+    """True when `r`, the result of a claimed task, has no decode of the reigning record and nothing says why."""
+    return ("leader" not in r["decoders"] and not r["decoders"]["claimant"]["dnf"]
+            and not any(d.get("role") == "leader" for d in r.get("dropped", [])))
+
+
 LEADER_IS_MISSING = "the instance_specific leader's own decode (the -is job) is missing"
 
 
@@ -1490,6 +1497,12 @@ def cmd_adjudicate(args):
     rules = getattr(args, "rules_version", None) or s["version"]
     margin = stats.basis_margin(rules)
     second = redecode_check(a) if categories.in_force(rules) else None
+    if categories.in_force(rules):
+        # From 0.2 an unclaimed task has no such decode by design, so a claimed one is checked for it here.
+        missing = [t for t in claim.get("claims", []) if t in a and leader_missing(a[t])]
+        if missing:
+            raise SystemExit(f"the reigning record's decode is missing for {', '.join(missing)}: rerun the failed "
+                             "leader-a job, then this one. A missing decode is never read as a loss.")
     out = {"label": "draft" if draft else "official", "task_version": s["version"],
            "task_versions": {name: task_version(name, s) for name in family},
            "claim": claim, "family": family, "family_alpha": FAMILY_ALPHA, "bar": BAR, "stage_a": rows}
@@ -1563,6 +1576,8 @@ def cmd_adjudicate(args):
         entry = {"stage_a": {k: r[k] for k in ("shots_per_basis", "cap_seconds", "arrays", "all_zeros_failures", "sealed",
                                                "environment", "evaluator", "label", "shards", "shared_inputs") if k in r},
                  "claimant": cl, "leader": r["decoders"].get("leader")}
+        if categories.in_force(rules) and "leader" not in r["decoders"] and not rows.get(task, {}).get("claimed"):
+            entry["leader_not_decoded"] = r["leader"]  # the reigning record, which no verdict reads here
         if r["decoders"].get("leader_is"):
             entry["leader_is"] = r["decoders"]["leader_is"]
         if r.get("dropped"):

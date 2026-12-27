@@ -1,6 +1,5 @@
 """Several baselines decoded in one official run, on one set of shots, from suite version 0.2 (#259)."""
 
-import collections
 import json
 import os
 import pathlib
@@ -66,36 +65,34 @@ def prepare(tmp, capsys, entry):
 
 
 @pytest.mark.parametrize("sids", [(RELAY, BPLSD, BPOSD, EBP), (BPOSD, BPLSD, RELAY), (BPLSD, BPOSD)])
-def test_every_record_is_decoded_exactly_once_whoever_holds_it(tmp_path, board, capsys, sids):  # noqa: F811
+def test_only_the_baseline_that_holds_a_record_decodes_it(tmp_path, board, capsys, sids):  # noqa: F811
     set_version("0.2.0")
     shared = plan_shared(tmp_path, capsys, sids)
     assert [e["submission_id"] for e in shared["include"]] == list(sids) and set(shared["tasks"]) == {*QLDPC, SURFACE}
-    decoded, own = collections.Counter(), {}
+    own = {}
     for entry in shared["include"]:
         sid, (plan, matrix, leader) = entry["submission_id"], prepare(tmp_path, capsys, entry)
         plan = json.loads(plan.read_text())
-        assert len(matrix) == 16 * len(plan["tasks"]) <= 256 and len(leader) <= 256
+        assert len(matrix) == 16 * len(plan["tasks"]) <= 256 and leader == []
         assert len({(j["task"], j["shard"]) for j in matrix}) == len(matrix)
         own.update({t: sid for t in plan.get("own_records", [])})
-        decoded.update((j["task"], j["shard"]) for j in leader)
-        decoded.update((t, k) for t in plan.get("own_records", []) for k in range(16))
-        assert set(plan["shared_run"]["records"]).isdisjoint({j["task"] for j in leader} | set(plan.get("own_records", [])))
-        for t, r in plan["shared_run"]["records"].items():
-            assert r["result"] in sids and r["id"] == (EBP if t == SURFACE else RELAY)
-    assert decoded == {(t, k): 1 for t in shared["tasks"] for k in range(16)}
+        # The result with the record's row is named exactly when the holder takes part and is another entry.
+        holders = {t: EBP if t == SURFACE else RELAY for t in plan["tasks"]}
+        assert plan["shared_run"]["records"] == {t: {"id": h, "result": h} for t, h in holders.items() if h in sids and h != sid}
     assert own == {**({t: RELAY for t in QLDPC} if RELAY in sids else {}), **({SURFACE: EBP} if EBP in sids else {})}
 
 
-def test_a_record_holder_whose_code_changed_still_gives_the_record_in_its_own_result(tmp_path, board, capsys):  # noqa: F811
+def test_a_record_holder_whose_code_changed_does_not_stand_for_the_record(tmp_path, board, capsys):  # noqa: F811
     set_version("0.2.0")
-    extract(tmp_path, [RELAY])
+    extract(tmp_path, [RELAY, BPLSD])
     d = tmp_path / "candidate" / "submissions" / RELAY / "decoder.py"
     d.write_text(d.read_text() + "# changed\n")
     digest = official.hashlib.sha256(d.read_bytes()).hexdigest()
     edit(tmp_path / "candidate", sid=RELAY, artifact={"kind": "python-module", "path": "decoder.py", "sha256": digest})
-    record = {"include": [{"submission_id": RELAY, "commit_sha": SHA, "records": "{}"}]}
-    plan, _, leader = prepare(tmp_path, capsys, record["include"][0])
-    assert "own_records" not in json.loads(plan.read_text()) and {j["task"] for j in leader} == set(QLDPC)
+    shared = run(capsys, "shared", "--candidates", tmp_path / "candidate", "--entries", f"1:{SHA}:{RELAY} 2:{SHA}:{BPLSD}")
+    assert [json.loads(e["records"]) for e in shared["include"]] == [{}, {}]
+    plan, _, leader = prepare(tmp_path, capsys, shared["include"][0])
+    assert "own_records" not in json.loads(plan.read_text()) and leader == []
 
 
 @pytest.mark.parametrize("why, match", [
@@ -213,12 +210,15 @@ def hashes(rec, task):
     return [s["arrays"] for s in rec["envelope"]["tasks"][task]["stage_a"]["shards"]]
 
 
+def entry_text(tmp, sid):
+    return (tmp / "out" / "entries" / f"{sid}.html").read_text()
+
+
 def page(tmp, sid):
     (tmp / "suite").mkdir(exist_ok=True)
     shutil.copy(official.SUITE, tmp / "suite" / "suite.json")
     build.build(tmp / "out", root=tmp)
-    text = (tmp / "out" / "entries" / f"{sid}.html").read_text()
-    return re.findall(r"<dt>Reigning record, same shots</dt><dd>(.*?)</dd>", text)
+    return re.findall(r"<dt>Reigning record, same shots</dt><dd>(.*?)</dd>", entry_text(tmp, sid))
 
 
 def test_the_whole_run_with_one_baseline_that_fails(world, capsys):
@@ -242,15 +242,16 @@ def test_the_whole_run_with_one_baseline_that_fails(world, capsys):
         assert hashes(a, t) == hashes(b, t) and len({json.dumps(h) for h in hashes(a, t)}) == 3
         assert a["envelope"]["tasks"][t]["leader"] is None
         assert b["envelope"]["tasks"][t]["leader"]["same_decode_as"] == "claimant"
-    assert a["envelope"]["tasks"][SURFACE]["leader"]["id"] == EBP and "same_decode_as" not in a["envelope"]["tasks"][SURFACE]["leader"]
+    assert a["envelope"]["tasks"][SURFACE]["leader"] is None  # its holder takes no part, so nothing decodes it
+    assert a["envelope"]["tasks"][SURFACE]["leader_not_decoded"] == EBP
     assert a["valid"] and b["valid"]
     published = a["envelope"]["tasks"][SURFACE]["stage_a"]
     assert published["shared_inputs"]["evaluator_commit"] == COMMIT
     assert all(s["sealed"]["seeds"] and str(v) in seeds for s in published["shards"] for v in s["sealed"]["seeds"].values())
+    assert len(page(tmp, BPLSD)) == 3 and "Reigning record, other shots" in entry_text(tmp, BPLSD)
     rows = page(tmp, BPLSD)
     record = b["envelope"]["tasks"][sorted(QLDPC)[0]]["claimant"]["pooled"]
     assert f"{record['failures']:,} / {record['shots']:,}" in rows[0] and RELAY in rows[0]
-    assert RELAY not in rows[3] and "decoded once" not in rows[3]  # its own result holds the surface record
     # The failed jobs are rerun: only the baseline that failed is left to publish, on the same shots.
     decode_jobs(tmp, capsys, shared["include"][1])
     names.append(f"{BPOSD}.results-decide-a-0")
@@ -258,10 +259,7 @@ def test_the_whole_run_with_one_baseline_that_fails(world, capsys):
     assert ready(tmp, capsys, shared, names, done) == [BPOSD]
     c = publish(tmp, capsys, BPOSD)
     assert all(hashes(c, t) == hashes(a, t) for t in (*QLDPC, SURFACE))
-    # Its surface record is the one decode of the run, in the first baseline's result.
-    assert c["envelope"]["claim"]["shared_run"]["records"][SURFACE] == {"id": EBP, "result": BPLSD}
-    record = a["envelope"]["tasks"][SURFACE]["leader"]["pooled"]
-    assert f"{record['failures']:,} / {record['shots']:,}" in page(tmp, BPOSD)[3]
+    assert set(c["envelope"]["claim"]["shared_run"]["records"]) == set(QLDPC) and len(page(tmp, BPOSD)) == 3
     for sid in (BPLSD, BPOSD, RELAY):
         shutil.copytree(tmp / "candidate" / "submissions" / sid, tmp / "submissions" / sid)
     assert bindings.problems(str(tmp)) == []

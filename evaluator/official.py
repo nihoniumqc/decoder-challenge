@@ -33,17 +33,17 @@
   refuses it for an entry that claims a task, and for a baseline.
   From suite version 0.2, plan ``own_records`` lists the unclaimed tasks whose
   reigning record is the entry itself: one decode serves both (own_records).
+  In the 1x time category a baseline gets fewer shards, unless it holds the
+  record or claims the task (shard_count).
 - shared plans a run that decodes several baselines on one set of shots
   (official-baselines.yml), from suite version 0.2. Each entry must be a
-  baseline with no claims. It gives each reigning record one decode in the
-  run: in the result of the baseline that holds it, or else in that of the
-  first entry on the task. prepare --shared takes the tasks whose record is
-  in another entry's result (plan ``shared_run``).
+  baseline with no claims, so the only decode of a reigning record in the run is
+  that of the baseline that holds it. prepare --shared takes the tasks whose
+  record is in another entry's result (plan ``shared_run``).
 - shared-ready lists the entries of such a run whose decodes are complete
   and which have no results pull request from it yet.
-- leader lists the seed-A decodes of the reigning records: every task and
-  shard but those of ``own_records``, and of the records that another entry of
-  a shared run decodes.
+- leader lists the seed-A decodes of the reigning records: from suite version
+  0.2 every shard of the claimed tasks, before it those of every task.
 - dnf lists the decodes that were DNF at a stage, as a job matrix for the
   rerun on the same inputs on a fresh runner: each task whose claimant was
   DNF (role claimant), and each claimed task whose reigning record was DNF
@@ -222,24 +222,41 @@ def same_decoder(d, sub, lead):
     return sub["decoder"] == "decoder:decoder" and (d / "decoder.py").read_text() == source
 
 
+def reigning(leaders, task, regime):
+    """The entry of board/leaders.json that holds the reigning record on ``task`` in ``regime``, or None."""
+    return leaders.get(f"{task}|{regime}") or leaders.get(f"{task}|initial")
+
+
+def shard_count(suite, task, claimed, baseline, holds_record):
+    """How many shards decode an entry on ``task``. A claimed task gets all of the suite's, since the paired test
+    needs them. An unclaimed one is not tested, so it gets one. A baseline gets all of them, claimed or not: its
+    rate is what claims are read against. From suite version 0.2, one that holds no record gets fewer in the 1x
+    category (categories.baseline_shards)."""
+    if not claimed and not baseline:
+        return 1
+    if claimed or holds_record or not categories.in_force(suite["version"]):
+        return suite["shards"]
+    return categories.baseline_shards(suite, task)
+
+
 def own_records(d, sub, tasks, claims):
     """The tasks whose reigning record, in the entry's regime, is the entry itself, from suite version 0.2.
 
     Its one decode is then also the reigning record's row (evaluate.py own_record). A claimed task is left
     out: its verdict and its DNF reruns rest on a decode of the reigning record. So is one whose code is not
-    the record's: that one is decoded as for any other entry."""
+    the record's: the result then has no row for the record, as for any other entry."""
     if not categories.in_force(suite_version()):
         return []
     leaders, out = load(BOARD / "leaders.json", {"leaders": {}})["leaders"], []
     for t in tasks:
-        lead = leaders.get(f"{t}|{sub['training_regime']}") or leaders[f"{t}|initial"]
+        lead = reigning(leaders, t, sub["training_regime"])
         if t in claims or lead["id"] != sub["submission_id"]:
             continue
         if same_decoder(d, sub, lead):
             out.append(t)
         else:
-            print(f"::warning::{lead['id']} holds the record on {t} with other code than this candidate's, so the "
-                  "record is decoded too", file=sys.stderr)
+            print(f"::warning::{lead['id']} holds the record on {t} with other code than this candidate's, so its "
+                  "decode does not stand for the record", file=sys.stderr)
     return out
 
 
@@ -272,24 +289,21 @@ def cmd_shared(args):
         subs[sid] = json.loads((d / "submission.json").read_text())
         check_shareable(subs[sid], sid)
     leaders = load(BOARD / "leaders.json", {"leaders": {}})["leaders"]
-    on, record = {}, {}  # on: the entries of each task, in order; record: the reigning record each of them is shown against
+    on, record, holds = {}, {}, set()  # on: the entries of each task; record: the id of the reigning record each is shown against
     for sid, sub in subs.items():
         for t in (t.split("@", 1)[0] for t in sub["task_ids"]):
-            lead = leaders.get(f"{t}|{sub['training_regime']}") or leaders.get(f"{t}|initial")
+            lead = reigning(leaders, t, sub["training_regime"])
             if t not in ranked_tasks() or not lead:
                 raise SystemExit(f"{sid}: {t} is not a ranked task, or has no initial record in board/leaders.json")
             on.setdefault(t, []).append(sid)
             record[t, sid] = lead["id"]
+        # The one entry whose decode is also the record's, if it takes part. No other decode of the record is made.
+        d = pathlib.Path(args.candidates) / "submissions" / sid
+        holds |= {(t, sid) for t in own_records(d, sub, [t.split("@", 1)[0] for t in sub["task_ids"]], [])}
     include = []
     for pr, sha, sid in (e.groups() for e in entries):
-        elsewhere = {}
-        for t in on:
-            if sid not in on[t]:
-                continue
-            same = [x for x in on[t] if record[t, x] == record[t, sid]]
-            holder = record[t, sid] if record[t, sid] in same else same[0]
-            if holder != sid:
-                elsewhere[t] = {"id": record[t, sid], "result": holder}
+        elsewhere = {t: {"id": record[t, sid], "result": record[t, sid]} for t in on
+                     if sid in on[t] and record[t, sid] != sid and (t, record[t, sid]) in holds}
         include.append({"pr_number": pr, "commit_sha": sha, "submission_id": sid,
                         "records": json.dumps(elsewhere, separators=(",", ":"))})
     print(json.dumps({"include": include, "tasks": list(on)}))
@@ -390,9 +404,8 @@ def cmd_prepare(args):
             "tracks": sorted({t.split(".", 1)[0] for t in tasks}),
             "submission_commit": args.commit, "submission_tree_sha256": tree, "rerun": args.rerun,
             "leaders": leaders_of(claims)}
-    # A claimed task is decoded in the suite's shards, and so is every task of a baseline, whose rows the
-    # claims are read against. An unclaimed task is not tested for a record, so it gets one shard.
-    plan["shards"] = {t: suite["shards"] if t in claims or plan["baseline"] else 1 for t in tasks}
+    held = {t for t in tasks if (reigning(known, t, sub["training_regime"]) or {}).get("id") == args.id}
+    plan["shards"] = {t: shard_count(suite, t, t in claims, plan["baseline"], t in held) for t in tasks}
     if sum(plan["shards"].values()) > MAX_JOBS:
         raise SystemExit(f"the run needs {sum(plan['shards'].values())} jobs at once, and GitHub starts at most "
                          f"{MAX_JOBS} from one matrix: split the entry by task, or claim fewer tasks")
@@ -424,11 +437,11 @@ def shard_jobs(plan, tasks):
 
 
 def cmd_leader(args):
-    """The seed-A job matrix of the reigning records: every task and shard but those the entry itself leads, and
-    those another entry of a shared run decodes."""
+    """The seed-A job matrix of the reigning records: every shard of the claimed tasks. No verdict reads the record's
+    decode on another task, so only a run before suite version 0.2 decodes it there too."""
     plan = json.loads(pathlib.Path(args.plan).read_text())
-    done = {*plan.get("own_records", []), *plan.get("shared_run", {}).get("records", {})}
-    print(json.dumps({"include": shard_jobs(plan, [t for t in plan["tasks"] if t not in done])}))
+    tasks = plan["claims"] if categories.in_force(plan["task_version"]) else plan["tasks"]
+    print(json.dumps({"include": shard_jobs(plan, tasks)}))
 
 
 def cmd_stage_b(args):
@@ -765,7 +778,7 @@ def main(argv=None):
     p.add_argument("--plan", required=True, help="the run's plan.json (prepare): its shards")
     p.add_argument("--stage-a", required=True, help="adjudicate's stage-a.json")
     p = sub.add_parser("leader")
-    p.add_argument("--plan", required=True, help="the run's plan.json (prepare): its shards and own_records")
+    p.add_argument("--plan", required=True, help="the run's plan.json (prepare): its version, claims and shards")
     p = sub.add_parser("held-out")
     p.add_argument("--plan", required=True, help="the run's plan.json (prepare): the codes it drew")
     p = sub.add_parser("reported")
