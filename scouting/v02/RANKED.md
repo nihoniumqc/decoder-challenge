@@ -1,6 +1,6 @@
 # The four new ranked codes of v0.2: budgets, caps, baselines and tuning (issue #215)
 
-**Status: draft, 25 December 2026.** The tasks are defined in `suite/next.json` and their circuits and models are pinned and pass `emlint`. The shot budgets, caps and baselines below under "Proposal" are the **estimates** made before any tuning, and `suite/next.json` still holds them. The tuning and a first container timing are done, and their results come first.
+**Status: draft, 25 December 2026.** The tasks are defined in `suite/next.json` and their circuits and models are pinned and pass `emlint`. The shot budgets, caps and baselines below under "Proposal" are the **estimates** made before any tuning, and `suite/next.json` now holds the numbers that replaced them ([#267](https://github.com/unitaryfoundation/decoder-challenge/pull/267)). The tuning and a first container timing are done, and their results come first.
 
 **Decided on 25 December 2026.** The confirm run is skipped: the picks below are used as they are, because the official baseline runs measure them on fresh shots anyway. `[[90,4,9]]` is ranked at 1x only.
 
