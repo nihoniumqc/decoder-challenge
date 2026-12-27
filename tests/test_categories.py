@@ -289,7 +289,7 @@ def ranked_02(board, monkeypatch):  # noqa: F811
 
 def fast_candidate(tmp, claims, names=(T, FAST)):
     c = candidate(tmp, [])
-    edit(c, task_ids=[f"{n}@0.1.0" for n in names], **({"claims": list(claims)} if claims else {}))
+    edit(c, task_ids=[f"{n}@{official.suite_version()}" for n in names], **({"claims": list(claims)} if claims else {}))
     return c
 
 

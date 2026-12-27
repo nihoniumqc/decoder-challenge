@@ -1,0 +1,20 @@
+{
+ "_comment": "Timing the proposed 1x first records of the three qLDPC tasks of v0.1 in the worker container (issue #240), run by `freeze/scout.py --config freeze/scout_v01.json time`. Same form as scout.json, and as unofficial. It has the timing stage only: the settings were tuned in run 50700391735. relay_n5_g035_bb is baselines.relay_nconv5, and on 48-4-7 relay_n3_g035_bb is the setting that holds the record if relay_nconv5 does not keep to 1.05 times serial BP+LSD-0's time. The surface task is left out, because its candidate took about a tenth of that time in every official v0.1 run.",
+ "reference": "bplsd0",
+ "decoders": {
+  "bplsd0": "bplsd",
+  "relay_n3_g035_bb": "relay_n3_g035_bb",
+  "relay_n5_g035_bb": "relay_nconv5"
+ },
+ "timing": {
+  "repeats": 5,
+  "target_seconds": 600,
+  "rates": {"72-12-6": [0.004], "56-6-7": [0.004], "48-4-7": [0.0035]},
+  "decoders": {"72-12-6": ["relay_n5_g035_bb"], "56-6-7": ["relay_n5_g035_bb"], "48-4-7": ["relay_n5_g035_bb", "relay_n3_g035_bb"]}
+ },
+ "codes": {
+  "72-12-6": {"redundancy": {"X": 6, "Z": 6}},
+  "56-6-7": {"redundancy": {"X": 3, "Z": 3}},
+  "48-4-7": {"redundancy": {"X": 2, "Z": 2}}
+ }
+}

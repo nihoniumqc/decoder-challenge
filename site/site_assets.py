@@ -1067,16 +1067,28 @@ main:focus{{outline:none}}
 .lvl.evidence{{background:#eef2ff;color:#3730a3;border-color:#c7d2fe}}
 .adv{{font-size:12px;color:{ACCENT};font-weight:700}}
 table.board{{width:100%;border-collapse:collapse;font-size:14px;table-layout:auto}}
-table.board td:first-child{{word-break:break-all;min-width:14ch}}
+/* A name breaks at its hyphens, and inside a word only when one word alone is too long. */
+table.board td:first-child{{overflow-wrap:break-word;min-width:14ch}}
 table.board td{{overflow:visible;white-space:normal}}
-table.board th,table.board td{{padding:6px 8px;border-bottom:1px solid #e5e5e5;text-align:left}}
-table.board tr.divider td{{background:#fafafa;font-size:13px;color:#666;word-break:normal}}
+table.board th{{white-space:normal;font-size:11px}}
+table.board th,table.board td{{padding:6px 5px;border-bottom:1px solid #e5e5e5;text-align:left}}
+table.board tr.divider td{{background:rgba(17,17,17,.02);font-size:13px;color:#666}}
+/* The note keeps to the visible part of a board that scrolls. */
+.board tr.divider div{{position:sticky;left:5px;width:fit-content;max-width:min(1022px,calc(100vw - 76px))}}
 table.board td.num,table.board th.num{{text-align:right;font-variant-numeric:tabular-nums}}
-dl.facts{{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;font-size:14px}}
+dl.facts{{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 16px;font-size:14px}}
 dl.facts dt{{font-weight:700}}
+dl.facts dd{{overflow-wrap:anywhere}}
+/* A SHA-256 or a task id wraps on a narrow screen; inside a code block, lines still scroll. */
+code{{overflow-wrap:anywhere}}
+header.hero code{{background:rgba(255,255,255,.14);color:inherit}}
 .taskgrid{{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}}
 .taskcard{{border:1px solid #e5e5e5;border-radius:10px;padding:14px}}
 .taskcard h3{{margin:0 0 6px;font-size:16px}}
+/* A card is too narrow for labels beside values, whatever the width of the screen. */
+.taskcard dl.facts{{grid-template-columns:minmax(0,1fr);gap:0}}
+.taskcard dl.facts dt{{margin-top:8px}}
+.taskcard dl.facts dd{{margin:0}}
 .participate{{border:1px solid #e5e5e5;border-radius:10px;padding:4px 18px 10px;margin:18px 0}}
 .participate h2{{margin-top:10px}}
 .steps{{margin:8px 0;padding-left:22px;line-height:1.6}}
@@ -1104,7 +1116,7 @@ figure.progress svg{{width:100%;height:auto;display:block}}
 .basis{{white-space:nowrap;font-size:13px;color:#555}}
 .note{{font-size:13px;color:#666}}
 table.board td.num{{white-space:nowrap}}
-/* Wide boards scroll sideways inside their wrapper; nothing on the board is
+/* A board too wide for the page scrolls sideways inside its wrapper, which takes keyboard focus; nothing on the board is
    clickable but its links, so no pointer cursor on headers or rows. */
 .topnav a[aria-current]{{color:{HILITE};border-color:{HILITE}}}
 .chartkey{{display:flex;flex-wrap:wrap;gap:4px 18px;list-style:none;margin:0 0 6px;padding:0}}
@@ -1113,20 +1125,32 @@ figure.progress .chartkey svg{{width:22px;height:14px;flex:none}}
 .more{{margin:6px 0}}
 .more summary{{cursor:pointer;font-weight:700}}
 .more p{{margin:6px 0}}
-.boardwrap{{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:12px 0}}
+.boardwrap{{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:12px 0;
+ /* A shadow at each edge that hides more columns: the page-coloured layers scroll with the table and cover it. */
+ background:linear-gradient(90deg,var(--bg) 30%,transparent) 0 0/40px 100% no-repeat local,
+ linear-gradient(270deg,var(--bg) 30%,transparent) 100% 0/40px 100% no-repeat local,
+ linear-gradient(90deg,rgba(17,17,17,.28),transparent) 0 0/14px 100% no-repeat scroll,
+ linear-gradient(270deg,rgba(17,17,17,.28),transparent) 100% 0/14px 100% no-repeat scroll}}
+.boardwrap:focus-visible{{outline:2px solid {ACCENT};outline-offset:2px}}
+@media(max-width:1000px){{table.board{{min-width:0}}}}
 .board th,.board tbody tr{{cursor:auto}}
 /* The shared narrow-screen card layout (each cell labelled by data-label):
-   undo the board cell padding and borders above inside the cards. */
+   undo the board cell padding and borders above inside the cards, and give
+   each cell a line of its own, label left and value right. The label floats,
+   so a value of several links or lines wraps as text beside it. */
 @media(max-width:820px){{
-table.board th,table.board td{{padding:3px 0;border:0}}
+table.board td{{display:block;flex:0 0 100%;min-width:0;padding:4px 0;border:0;text-align:right;
+ overflow-wrap:anywhere}}
+table.board td+td{{border-top:1px solid #e5e5e5}}
+table.board td::before{{float:left;margin-right:16px;line-height:20px}}
+table.board td::after{{content:"";display:block;clear:both}}
 table.board td.num{{white-space:normal}}
-table.board td:first-child{{min-width:0}}
-.board tr.divider td{{display:block;text-align:left}}
+.board tr.divider td{{text-align:left}}
 .board tr.divider td::before{{content:none}}
 }}
 @media(max-width:560px){{
 dl.facts{{grid-template-columns:minmax(0,1fr);gap:0}}
 dl.facts dt{{margin-top:8px}}
-dl.facts dd{{margin:0;overflow-wrap:anywhere}}
+dl.facts dd{{margin:0}}
 }}
 """

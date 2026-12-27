@@ -6,16 +6,19 @@ A version is frozen by the commit that sets `frozen` in `suite/suite.json`, and 
 
 ## 0.2.0, planned
 
-Not in force. These changes apply once `version` in `suite/suite.json` is 0.2.0 or later. Results judged under an earlier version keep their verdicts.
+Not in force. These changes apply once `version` in `suite/suite.json` is 0.2.0 or later. Results judged under an earlier version keep their verdicts. [RULES.md](RULES.md) ("From v0.1 to v0.2") says what else carries over ([#218](https://github.com/unitaryfoundation/decoder-challenge/issues/218)).
 
 ### Tasks
 
-- Four more ranked tasks on the `qldpc-memory` track: `[[102,8,6]]` at p = 0.0035, `[[130,14,6]]` at 0.003, `[[90,4,9]]` at 0.004 and `[[104,30,8]]` at 0.003. The last is ranked in the 1x time category only. They are defined in `suite/next.json`, with draft budgets, caps and baselines. The four v0.1 tasks stay ranked ([#215](https://github.com/unitaryfoundation/decoder-challenge/issues/215)).
+- Four more ranked tasks on the `qldpc-memory` track: `[[102,8,6]]` at p = 0.0035, `[[130,14,6]]` at 0.003, `[[90,4,9]]` at 0.004 and `[[104,30,8]]` at 0.003. The last two are ranked in the 1x time category only. They are defined in `suite/next.json`, with their budgets, caps and tuned Relay-BP baselines. The four v0.1 tasks stay ranked, in both categories, and `suite/next.json` has their 1x budgets, caps and proposed first records too ([#240](https://github.com/unitaryfoundation/decoder-challenge/issues/240), [#215](https://github.com/unitaryfoundation/decoder-challenge/issues/215)).
 - A ranked 2D color code task, `[[37,1,7]]` at p = 0.003, on the `qldpc-memory` track, in both time categories. It is in `suite/next.json` too, with draft budgets, caps and baselines ([#181](https://github.com/unitaryfoundation/decoder-challenge/issues/181)).
 
 ### Judging
 
 - A significant record must also hold up in both memory bases: on seeds A and B pooled, the entry may fail at most 5% more often than the leader in each basis, on the same shots. This applies against the reigning record and against the `instance_specific` leader, and to methods in the confirm stage of the baseline check. The ranking and the paired tests stay pooled ([#149](https://github.com/unitaryfoundation/decoder-challenge/issues/149)).
+
+- The determinism check also covers official shots: each task's first shard on seed A decodes a random tenth of its shots again in a fresh container, and every prediction must be the same as in the scored run. A difference makes the entry not valid, and so does a second decode that crashes or does not finish twice ([#229](https://github.com/unitaryfoundation/decoder-challenge/issues/229)).
+- A stronger baseline pinned on a task takes over the record only where a pinned baseline still holds it, never from a significant record ([#218](https://github.com/unitaryfoundation/decoder-challenge/issues/218)).
 
 ### Time categories
 
@@ -25,6 +28,9 @@ Not in force. These changes apply once `version` in `suite/suite.json` is 0.2.0 
 ### Running a decoder
 
 - Public compiled packages can be added to the worker image on request, if they meet the conditions in RULES.md. Submitted native code and custom images stay out ([#150](https://github.com/unitaryfoundation/decoder-challenge/issues/150)).
+- An entry that is itself the reigning record of a task it does not claim, as a baseline can be, is decoded once there, and that decode is also the reigning record's row. No verdict reads it ([#259](https://github.com/unitaryfoundation/decoder-challenge/issues/259)).
+- Several baselines that claim nothing can run together on one set of fresh shots, with each reigning record decoded once for all of them. Claims keep a run and shots of their own ([#259](https://github.com/unitaryfoundation/decoder-challenge/issues/259)).
+- A new entry must declare version 0.2 in `challenge_version` and in its task ids. An entry that already has an official result keeps its version and can be run again unchanged ([#218](https://github.com/unitaryfoundation/decoder-challenge/issues/218)).
 
 ### Single-shot times
 

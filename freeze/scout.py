@@ -9,7 +9,8 @@ Every value is a draft for deciding what v0.2 ranks (issues #186 and #135): noth
 suite.json and params.json's own phases are untouched. freeze/scout.json fixes the codes, rates, shots and
 decoders, so the jobs are fixed by the commit that runs them. `--config FILE`, before the command, reads
 another file of the same form instead, for a candidate that needs its own rates and shots: scout_color.json
-is the color code of issue #181, and scout_ranked.json tunes Relay-BP on the four new ranked codes (issue #215).
+is the color code of issue #181, scout_ranked.json tunes Relay-BP on the four new ranked codes (issue #215), and scout_v01.json times the
+proposed 1x records of the v0.1 qLDPC tasks (issue #240).
 
 A code of the file is one of the pinned qldpc-challenge commit, unless it has a `source` for each basis, which
 suite/build.py then generates. `name` replaces the qldpc-memory in its task id.

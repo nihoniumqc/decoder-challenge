@@ -173,9 +173,32 @@ def test_timing_builds_the_pair_and_uses_the_freezes_container_timing(ranked, mo
         scout.run_timing("90-4-9", 0.005, 0, None, tmp_path)
 
 
+def test_the_v01_config_times_the_proposed_1x_records_on_the_tasks_of_the_suite(ranked):
+    """Issue #240: only the timing stage, on the circuits v0.1 ranks, with each qLDPC task's proposed record."""
+    import baselines
+    path = ROOT / "freeze" / "scout_v01.json"
+    ranked.clear()
+    ranked.update(json.loads(path.read_text()))
+    pinned = json.loads((ROOT / "suite" / "tasks" / "MANIFEST.json").read_text())["tasks"]
+    proposed = json.loads((ROOT / "suite" / "next.json").read_text())["baselines"]
+    assert not any(scout.plan(s) for s in scout.FIRST_CHUNK)
+    cells = {(j["code"], j["p"]) for j in scout.plan("timing")}
+    assert {c for c, _ in cells} == {t["code"] for t in common.suite()["tasks"]
+                                     if t["role"] == "scored" and t["track"] == "qldpc-memory"}
+    for code, p in cells:
+        for basis in "XZ":
+            t = scout.task(code, basis, p)
+            assert t["redundancy"] == pinned[t["id"]]["emlint"]["context"]["expected_redundancy"]
+        timed = {scout.resolve(n)[0] for n in scout.names("timing", code)}
+        assert {"bplsd", "relay_nconv5", proposed[f"qldpc-memory.{code}.1x"]} <= timed
+    # Two names of one setting: the tuning's results on relay_n5_g035_bb are relay_nconv5's.
+    assert baselines.RELAY_GRID["relay_n5_g035_bb"] == dict(baselines.RELAY, stop_nconv=5)
+
+
 def test_the_workflow_offers_every_stage_and_the_configs_it_checks():
     text = (ROOT / ".github" / "workflows" / "scout.yml").read_text()
     assert f"options: [{', '.join(scout.STAGES)}]" in text and f"in {'|'.join(scout.STAGES)})" in text
-    for name in ("scout", "scout_ranked", "scout_color"):
+    for name in ("scout", "scout_ranked", "scout_color", "scout_v01"):
         assert (ROOT / "freeze" / f"{name}.json").is_file()
-    assert "options: [scout, scout_ranked, scout_color]" in text and "in scout|scout_ranked|scout_color)" in text
+    assert "options: [scout, scout_ranked, scout_color, scout_v01]" in text
+    assert "in scout|scout_ranked|scout_color|scout_v01)" in text

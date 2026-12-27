@@ -1,7 +1,10 @@
 """Bookkeeping for an official run: what to run before it starts, and what to record after.
 
     python evaluator/official.py prepare --candidate DIR --id ID --commit SHA --out PLAN.json [--rerun] [--unclaimed]
+    python evaluator/official.py shared  --candidates DIR --entries "PR:SHA:ID ..."   # the plan of a shared run
+    python evaluator/official.py shared-ready --plan SHARED.json --artifacts FILE --branches FILE --run-id N
     python evaluator/official.py stage-b --plan PLAN.json --stage-a stage-a.json   # prints a job matrix
+    python evaluator/official.py leader  --plan PLAN.json   # prints a job matrix
     python evaluator/official.py held-out --plan PLAN.json   # prints a job matrix
     python evaluator/official.py reported --plan PLAN.json   # prints a job matrix
     python evaluator/official.py dnf     --results DIR --stage A|B [--plan PLAN.json]   # prints a job matrix
@@ -28,6 +31,19 @@
   The job matrices hold one job per task and shard (plan ``shards``).
   --unclaimed says the run is outside the queue of claiming runs: prepare
   refuses it for an entry that claims a task, and for a baseline.
+  From suite version 0.2, plan ``own_records`` lists the unclaimed tasks whose
+  reigning record is the entry itself: one decode serves both (own_records).
+- shared plans a run that decodes several baselines on one set of shots
+  (official-baselines.yml), from suite version 0.2. Each entry must be a
+  baseline with no claims. It gives each reigning record one decode in the
+  run: in the result of the baseline that holds it, or else in that of the
+  first entry on the task. prepare --shared takes the tasks whose record is
+  in another entry's result (plan ``shared_run``).
+- shared-ready lists the entries of such a run whose decodes are complete
+  and which have no results pull request from it yet.
+- leader lists the seed-A decodes of the reigning records: every task and
+  shard but those of ``own_records``, and of the records that another entry of
+  a shared run decodes.
 - dnf lists the decodes that were DNF at a stage, as a job matrix for the
   rerun on the same inputs on a fresh runner: each task whose claimant was
   DNF (role claimant), and each claimed task whose reigning record was DNF
@@ -121,7 +137,8 @@ def candidate_problems(d, sid):
     """Every reason the candidate directory ``d`` cannot be run as submission ``sid``. The rules are the
     trusted checkout's: the layout of check_submission_scope.py, all of check_submissions_format.py's
     check_dir (envelope schema and form, decoder rules, module syntax, size caps, weights safety), and
-    the fields the plan reads, checked again here so prepare never relies on an earlier job."""
+    the fields the plan reads, checked again here so prepare never relies on an earlier job. An entry of an
+    earlier suite version passes only as a rerun: unchanged since its official result on main (has_result)."""
     if d.is_symlink() or not d.is_dir():
         return [f"submissions/{sid}/ is not a directory in the candidate"]
     out = []
@@ -132,7 +149,7 @@ def candidate_problems(d, sid):
             out.append(f"{f.name} is not a file a submission may hold (submission.json, .py modules, .npz or .safetensors)")
     if out:
         return out
-    out = submission_format.check_dir(str(d), ranked_tasks())
+    out = submission_format.check_dir(str(d), ranked_tasks(), suite_version(), str(BOARD / "results"))
     if out:
         return out
     sub = json.loads((d / "submission.json").read_text())
@@ -191,6 +208,109 @@ def replaces_a_draft(d, sid, suite):
                 and tree_sha256(on_main) == tree_sha256(d) == rec.get("submission_tree_sha256"))
 
 
+def same_decoder(d, sub, lead):
+    """Whether the candidate ``d`` is the decoder that ``lead``, an entry of board/leaders.json, names: the
+    directory on main, unchanged, or the copy freeze/make_baselines.py writes of a pinned baseline."""
+    if lead["submission"] == f"submissions/{lead['id']}":
+        on_main = SUBMISSIONS / lead["id"]
+        return on_main.is_dir() and tree_sha256(on_main) == tree_sha256(d) and lead["decoder"] == sub["decoder"]
+    if not sub.get("baseline") or {f.name for f in d.iterdir()} != {"decoder.py", "submission.json"}:
+        return False
+    sys.path.insert(0, str(ROOT / "freeze"))
+    from make_baselines import decoder_source
+    source = decoder_source(lead["decoder"].split(":", 1)[1], load_suite()["max_iter"])
+    return sub["decoder"] == "decoder:decoder" and (d / "decoder.py").read_text() == source
+
+
+def own_records(d, sub, tasks, claims):
+    """The tasks whose reigning record, in the entry's regime, is the entry itself, from suite version 0.2.
+
+    Its one decode is then also the reigning record's row (evaluate.py own_record). A claimed task is left
+    out: its verdict and its DNF reruns rest on a decode of the reigning record. So is one whose code is not
+    the record's: that one is decoded as for any other entry."""
+    if not categories.in_force(suite_version()):
+        return []
+    leaders, out = load(BOARD / "leaders.json", {"leaders": {}})["leaders"], []
+    for t in tasks:
+        lead = leaders.get(f"{t}|{sub['training_regime']}") or leaders[f"{t}|initial"]
+        if t in claims or lead["id"] != sub["submission_id"]:
+            continue
+        if same_decoder(d, sub, lead):
+            out.append(t)
+        else:
+            print(f"::warning::{lead['id']} holds the record on {t} with other code than this candidate's, so the "
+                  "record is decoded too", file=sys.stderr)
+    return out
+
+
+ENTRY = re.compile(rf"([0-9]+):([0-9a-f]{{40}}):({SUBMISSION_ID_RE.pattern.strip('^$')})")
+
+
+def check_shareable(sub, sid):
+    """Refuse an entry that may not take part in a shared run: only a baseline with no claims may."""
+    if not categories.in_force(suite_version()):
+        raise SystemExit(f"a shared run starts with suite version 0.2, and suite/suite.json is at {suite_version()}")
+    if sub.get("baseline") is not True:
+        raise SystemExit(f"{sid} is not a baseline: only baselines can share their shots")
+    if sub.get("claims"):
+        raise SystemExit(f"{sid} claims {', '.join(sub['claims'])}: a claim is judged in a run of its own")
+
+
+def cmd_shared(args):
+    entries = [ENTRY.fullmatch(e) for e in args.entries.split()]
+    if not entries or not all(entries):
+        raise SystemExit("--entries must be one or more <pull request>:<full commit SHA>:<submission id>, "
+                         "separated by spaces")
+    subs = {}
+    for _, _, sid in (e.groups() for e in entries):
+        if sid in subs:
+            raise SystemExit(f"{sid} is listed twice")
+        d = pathlib.Path(args.candidates) / "submissions" / sid
+        problems = candidate_problems(d, sid)
+        if problems:
+            raise SystemExit(f"submissions/{sid}/ fails the submission checks:\n  " + "\n  ".join(problems))
+        subs[sid] = json.loads((d / "submission.json").read_text())
+        check_shareable(subs[sid], sid)
+    leaders = load(BOARD / "leaders.json", {"leaders": {}})["leaders"]
+    on, record = {}, {}  # on: the entries of each task, in order; record: the reigning record each of them is shown against
+    for sid, sub in subs.items():
+        for t in (t.split("@", 1)[0] for t in sub["task_ids"]):
+            lead = leaders.get(f"{t}|{sub['training_regime']}") or leaders.get(f"{t}|initial")
+            if t not in ranked_tasks() or not lead:
+                raise SystemExit(f"{sid}: {t} is not a ranked task, or has no initial record in board/leaders.json")
+            on.setdefault(t, []).append(sid)
+            record[t, sid] = lead["id"]
+    include = []
+    for pr, sha, sid in (e.groups() for e in entries):
+        elsewhere = {}
+        for t in on:
+            if sid not in on[t]:
+                continue
+            same = [x for x in on[t] if record[t, x] == record[t, sid]]
+            holder = record[t, sid] if record[t, sid] in same else same[0]
+            if holder != sid:
+                elsewhere[t] = {"id": record[t, sid], "result": holder}
+        include.append({"pr_number": pr, "commit_sha": sha, "submission_id": sid,
+                        "records": json.dumps(elsewhere, separators=(",", ":"))})
+    print(json.dumps({"include": include, "tasks": list(on)}))
+
+
+def cmd_shared_ready(args):
+    names = pathlib.Path(args.artifacts).read_text().split()
+    branches = set(pathlib.Path(args.branches).read_text().split())
+    out = []
+    for e in json.loads(pathlib.Path(args.plan).read_text())["include"]:
+        sid = e["submission_id"]
+        if f"results/{sid}-{args.run_id}" in branches:
+            print(f"{sid}: its results pull request from this run exists already", file=sys.stderr)
+        elif not any(n.startswith(f"{sid}.results-decide-a-") for n in names):
+            print(f"::warning::{sid} is not published: its decodes did not all finish. Rerun the failed jobs",
+                  file=sys.stderr)
+        else:
+            out.append(e)
+    print(json.dumps({"include": out}))
+
+
 def cmd_prepare(args):
     if not re.fullmatch(r"[0-9a-f]{40}", args.commit):
         raise SystemExit("--commit must be a full 40-hex commit SHA")
@@ -221,6 +341,11 @@ def cmd_prepare(args):
         if sub.get("baseline"):
             raise SystemExit(f"--unclaimed: {args.id} is a baseline, which runs in every shard of every task: "
                              "start it again without the unclaimed input")
+    records = json.loads(args.shared) if args.shared is not None else None
+    if records is not None:
+        check_shareable(sub, args.id)
+        if not set(records) <= set(tasks) or any(r["result"] == args.id for r in records.values()):
+            raise SystemExit("--shared names a task the entry does not run, or the entry itself")
     version = suite_version()
     suite = load_suite()
     versions = {t: task_version(t, suite) for t in tasks}
@@ -280,6 +405,11 @@ def cmd_prepare(args):
         names = reported.for_run(plan["tracks"], plan["training_regime"], categories.tasks_of(tasks))
         if names:
             plan["reported"] = names
+    own = own_records(d, sub, tasks, claims)
+    if own:
+        plan["own_records"] = own
+    if records is not None:
+        plan["shared_run"] = {"records": records}
     if protocol:
         plan["protocol_rerun"] = protocol
     if free:
@@ -291,6 +421,14 @@ def cmd_prepare(args):
 def shard_jobs(plan, tasks):
     """The job matrix of ``tasks``: one job per task and shard."""
     return [{"task": t, "shard": k} for t in tasks for k in range(plan["shards"][t])]
+
+
+def cmd_leader(args):
+    """The seed-A job matrix of the reigning records: every task and shard but those the entry itself leads, and
+    those another entry of a shared run decodes."""
+    plan = json.loads(pathlib.Path(args.plan).read_text())
+    done = {*plan.get("own_records", []), *plan.get("shared_run", {}).get("records", {})}
+    print(json.dumps({"include": shard_jobs(plan, [t for t in plan["tasks"] if t not in done])}))
 
 
 def cmd_stage_b(args):
@@ -613,9 +751,21 @@ def main(argv=None):
                    help="a deliberate rerun of an id whose result is on main (a maintainer's dispatch input only)")
     p.add_argument("--unclaimed", action="store_true",
                    help="the run is outside the queue of claiming runs: refuse an entry that claims a task")
+    p.add_argument("--shared", metavar="JSON", help="the entry takes part in a shared run: {task: {id, result}} of the "
+                   "reigning records that another entry of it decodes (shared)")
+    p = sub.add_parser("shared")
+    p.add_argument("--candidates", required=True, help="the directory every entry was extracted to")
+    p.add_argument("--entries", required=True, help="<pull request>:<commit SHA>:<submission id>, separated by spaces")
+    p = sub.add_parser("shared-ready")
+    p.add_argument("--plan", required=True, help="what shared printed")
+    p.add_argument("--artifacts", required=True, help="the names of the run's artifacts, one per line")
+    p.add_argument("--branches", required=True, help="the head branches of the pull requests, one per line")
+    p.add_argument("--run-id", required=True)
     p = sub.add_parser("stage-b")
     p.add_argument("--plan", required=True, help="the run's plan.json (prepare): its shards")
     p.add_argument("--stage-a", required=True, help="adjudicate's stage-a.json")
+    p = sub.add_parser("leader")
+    p.add_argument("--plan", required=True, help="the run's plan.json (prepare): its shards and own_records")
     p = sub.add_parser("held-out")
     p.add_argument("--plan", required=True, help="the run's plan.json (prepare): the codes it drew")
     p = sub.add_parser("reported")
@@ -642,8 +792,8 @@ def main(argv=None):
     if args.cmd == "publish" and bool(args.archive_url) != bool(args.archive_sha256):
         ap.error("--archive-url and --archive-sha256 go together")
     {"prepare": cmd_prepare, "dnf": cmd_dnf, "leader-is": cmd_leader_is, "publish": cmd_publish,
-     "archive": cmd_archive, "stage-b": cmd_stage_b, "held-out": cmd_held_out,
-     "reported": cmd_reported}[args.cmd](args)
+     "archive": cmd_archive, "stage-b": cmd_stage_b, "leader": cmd_leader, "held-out": cmd_held_out,
+     "reported": cmd_reported, "shared": cmd_shared, "shared-ready": cmd_shared_ready}[args.cmd](args)
 
 
 if __name__ == "__main__":

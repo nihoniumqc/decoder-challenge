@@ -62,7 +62,7 @@ The held-out pool is in `suite/held_out.json`, with its own manifest, `suite/HEL
 
 The reported-only tasks are in `suite/reported.json`, with their own manifest, `suite/REPORTED_MANIFEST.json`. `evaluator/reported.py` describes the keys of a task, and `suite/build.py --reported all` rebuilds and checks them, with `--update` after adding one. The file also sets the reference decoder and its time limit. The entry gets up to ten times that limit, so raise the timeout of the `reported` job in `official.yml` with it. Add tasks only with a new suite version, and never change or remove one.
 
-The ranked tasks of the next version wait in `suite/next.json`, with their own manifest, `suite/NEXT_MANIFEST.json`. `suite/build.py --next` rebuilds and checks them, with `--update` after a deliberate change. Its `tasks`, `shots_per_basis`, `cap_seconds` and `time_categories` have the form of those in `suite/suite.json`, and move there when the version switches ([#218](https://github.com/unitaryfoundation/decoder-challenge/issues/218)). The budgets and caps are drafts, and `baselines` names a proposed first record for each task and time category.
+The ranked tasks of the next version wait in `suite/next.json`, with their own manifest, `suite/NEXT_MANIFEST.json`. `suite/build.py --next` rebuilds and checks them, with `--update` after a deliberate change. Its `tasks`, `shots_per_basis`, `cap_seconds` and `time_categories` have the form of those in `suite/suite.json`, and move there when the version switches ([#218](https://github.com/unitaryfoundation/decoder-challenge/issues/218)). The budgets and caps are drafts, and `baselines` names a proposed first record for each task and time category. The v0.1 tasks stay ranked, so the file also has their 1x budgets, caps and first records, but not their `tasks` entries, which `suite/suite.json` has already.
 
 The builder also takes optional keys on a task: another noise recipe, a generated circuit instead of one from qldpc-challenge, options for the detector error model, its own redundancy and its own `emlint` settings. The docstrings in `suite/build.py` describe them. No v0.1 task uses any, and every entry of `tasks` in `suite/suite.json` is live, so do not add a candidate for a later version there.
 
@@ -82,6 +82,8 @@ The shot count there is only an example. For each task that is ranked in the 1x 
 GitHub starts at most 256 jobs from one matrix, and a baseline takes 16 shards of every task it names. So a baseline can name at most 16 tasks in one entry, counting a task once per category, and `prepare` refuses more. Split such a baseline by task, with both categories of a task in the same entry: the duplicate check refuses the same decoder twice on one task, whatever the category.
 
 A frozen task is never edited. A later change becomes a new task version, which resets the attempt counts on that task alone ([`RULES.md`](RULES.md), "Significant records").
+
+**Entries of an earlier version.** Once a new version is in force, a new entry must declare it. An entry of an earlier version is accepted only unchanged since its official result: `board/results/<id>.json` on `main` must record the digest of the same files. So a baseline judged under the earlier version can be run again, with the `rerun` input, without editing it. Before the switch, merge the results pull request of every finished run, and ask the authors of the other open entries to declare the new version.
 
 A pull request that changes the suite, the rules or how the evaluator judges a result adds a line to the current version's section of [`CHANGELOG.md`](CHANGELOG.md). A new version starts a new section, and `version` in `CITATION.cff` follows `suite/suite.json`. If one task gets a version of its own, that change gets a section of its own too, named `<track>.<code>-v<version>`. When a version is frozen, its section names the date and the pull request that set `frozen` in `suite/suite.json`. Tags starting with `official/` are the archived arrays of official runs.
 
@@ -140,6 +142,28 @@ An approved package stays in the image while any entry on the board uses it. If 
 
 The pinned baselines are in `baselines/baselines.py`, with their settings recorded under `baselines` in `suite/suite.json`. `freeze/make_baselines.py` writes each one as an ordinary submission, `submissions/baseline-<name>/`, so it goes through the same pull request, preflight, official run and board as any other entry. Only maintainers may add a submission with `"baseline": true`.
 
+`--relay <setting> --tasks <task> ...` writes one Relay-BP setting that `suite/suite.json` does not pin, as `submissions/baseline-<setting>/`. The setting is a Relay-BP decoder of `baselines/baselines.py`, such as `relay_nconv5`, or a name of the tuning grid, such as `relay_n1_g035_sf`. The tasks must be ranked in the suite in force, so a 1x name works from version 0.2.
+
+From suite version 0.2, the official run of a baseline that holds the initial record of a task decodes it once there, for both rows. `prepare` does this only if the submission's `decoder.py` is exactly what `freeze/make_baselines.py` writes from `baselines/baselines.py` at that commit. If that file changed since, it prints a warning and the record is decoded as well. So write the baselines again after the last change to that file.
+
+**One run for several baselines, from suite version 0.2.** The `official-baselines` workflow decodes them on one set of shots, so each reigning record is decoded once and not once per baseline. Open a pull request per baseline as usual, wait until each has passed `preflight` and the required checks, then name them all:
+
+```sh
+entries=""
+for n in <pull request numbers>; do
+  sha=$(gh pr view $n --json headRefOid --jq .headRefOid)
+  id=$(gh pr view $n --json files --jq '.files[].path' | sed -n 's|^submissions/\([^/]*\)/submission.json$|\1|p')
+  entries="$entries $n:$sha:$id"
+done
+gh workflow run official-baselines.yml --ref main -f entries="${entries# }"
+```
+
+- **What it takes.** Only entries with `"baseline": true` and no `claims`. Add `-f rerun=true` if all of them have a result on `main` already. Do not mix those with new ones.
+- **The line.** It waits in the same line as the claiming runs and holds it until it ends. The baselines decode one after another, at most 20 shards at once, so it takes about as long as their separate runs would, less the repeated decodes.
+- **What it opens.** One results pull request per baseline, once every baseline's decodes have ended. Each result has its own archive. Where another baseline of the run decoded the reigning record, `claim.shared_run` in the envelope names it, and the entry page takes the figure from that result if the shots' hashes agree. So the page has no figure until that result is merged too.
+- **If one fails.** The others are still published. `gh run rerun <run id> --failed` finishes the one that failed, on the same shots, and publishes only what is missing. The run's Actions artifacts expire after 30 days, so do it before then. Never rerun all jobs: that draws new shots for every baseline.
+- **Debug logging.** The run stops before the draw if it is on, since it would print the seeds.
+
 The freeze measurements in `freeze/` (timing, the pilot, the main run and the baseline-strength sweep) are run by the `measure` workflow on `measure/` branches. Their receipts stay in the workflow's artifacts and are never committed. `freeze/main_run.json` records the best baseline's figures on each task, which the board uses until that baseline has an official result.
 
 The v0.2 scouting runs ([#186](https://github.com/unitaryfoundation/decoder-challenge/issues/186)) are separate: `freeze/scout.py` runs candidate codes that are not in the suite, with the codes, rates and shots in `freeze/scout.json`. The `scout` workflow runs them on `scout/` branches, `scout/pilot-<n>` first and then `scout/scout-<n>`, at the rates picked from the pilot. `--config` reads another file instead: `freeze/scout_color.json` tunes and times the baselines of the 2D color code task ([#181](https://github.com/unitaryfoundation/decoder-challenge/issues/181)), whose circuits `suite/color_code.py` generates. The workflow runs it by hand, in the same stages as the next one. `freeze/scout_ranked.json` tunes Relay-BP on the four new ranked codes ([#215](https://github.com/unitaryfoundation/decoder-challenge/issues/215)). Start its stages by hand, in this order: `scout` compares every setting, `confirm` repeats the picks on fresh shots, and `timing` runs them in the worker container. The last two plan no job until the picks are filled in.
@@ -161,7 +185,7 @@ The v0.2 scouting runs ([#186](https://github.com/unitaryfoundation/decoder-chal
    Runs go one at a time and the others wait in line. A run checks the head commit when its turn comes, so do not update the pull request's branch while its run is still waiting: the run would stop and need starting again. A run that claims a record also stops while the results pull request of another claiming run is open, and any run stops while one of its own id is open, so merge those first.
 
    If `submission.json` has no `claims` and is not a baseline, add `-f unclaimed=true`. The run then waits only for other such runs of the same id, not for the claiming runs, which can take many hours. `prepare` refuses the input for an entry that claims a task, or for a baseline, which uses as many runners as a claim. Without the input a run waits in the one line, whatever it claims.
-4. **Merge the submission** once the run's `prepare` job has passed. Updating its branch from `main` is fine from then on, since the result is bound to the contents of `submissions/<id>/` and not to the branch. An entry merged before its run can still be run, with the same command. Other merges cannot change the scoring from then on either: every job that scores uses the commit of `main` that `prepare` picked. Only `publish` uses `main` as it is by then.
+4. **Merge the submission** once the run's `prepare` job has passed. Updating its branch from `main` is fine from then on, since the result is bound to the contents of `submissions/<id>/` and not to the branch. An entry merged before its run can still be run, with the same command, until a new suite version comes into force. Other merges cannot change the scoring from then on either: every job that scores uses the commit of `main` that `prepare` picked. Only `publish` uses `main` as it is by then.
 5. **Merge the results pull request** the run opens. If `github-actions[bot]` opened it, close and reopen it first, as described below, so that its checks run.
 
 If a run fails, read the failed job before starting it again. A failure in `prepare` names what it refused; a runner or network error can be rerun with `gh run rerun <run id> --failed`. A rerun scores with the commit of `main` the run first picked, and `publish` refuses it if a reigning record it claims has moved since: start a new run then.

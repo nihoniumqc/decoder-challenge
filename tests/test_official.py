@@ -26,12 +26,15 @@ def write_envelope(d, doc):
 
 
 def candidate(tmp, claims, authors=("@alice",), regime="general", sid="my-decoder"):
-    """A candidate that passes verify/check_submissions_format.py, as an official run extracts it."""
+    """A candidate that passes verify/check_submissions_format.py, as an official run extracts it. It declares the
+    suite version in force when it is written, as a new entry must."""
+    version = official.suite_version()
     d = tmp / "candidate" / "submissions" / sid
     d.mkdir(parents=True, exist_ok=True)
     (d / "dec.py").write_bytes(DECODER)
-    doc = {"schema_version": "0.1", "challenge_id": "qec.decoder", "challenge_version": "0.1.0",
-           "track_id": "qldpc-memory", "task_ids": ["qldpc-memory.72-12-6@0.1.0", "qldpc-memory.56-6-7@0.1.0"],
+    doc = {"schema_version": "0.1", "challenge_id": "qec.decoder", "challenge_version": version,
+           "track_id": "qldpc-memory",
+           "task_ids": [f"qldpc-memory.72-12-6@{version}", f"qldpc-memory.56-6-7@{version}"],
            "submission_id": sid, "authors": list(authors), "decoder": "dec:decoder", "training_regime": regime,
            "artifact": {"kind": "python-module", "path": "dec.py", "sha256": hashlib.sha256(DECODER).hexdigest()},
            "provenance": {"source_repository": "https://example.org/my-decoder", "source_revision": SHA}}
@@ -46,6 +49,13 @@ def edit(c, sid="my-decoder", **fields):
     doc = json.loads(sub.read_text())
     doc.update(fields)
     write_envelope(sub.parent, doc)
+
+
+def redeclare(d, version):
+    """The entry at ``d``, with this suite version in every field that names one."""
+    doc = json.loads((d / "submission.json").read_text())
+    doc.update(challenge_version=version, task_ids=[f"{t.split('@')[0]}@{version}" for t in doc["task_ids"]])
+    write_envelope(d, doc)
 
 
 def prepare(c, tmp, *extra, sid="my-decoder"):
@@ -347,7 +357,7 @@ def test_prepare_refuses_a_malformed_envelope(tmp_path, board, fields, needle):
 
 def test_the_extra_field_checks_hold_even_when_check_dir_passes(tmp_path, board, monkeypatch):
     # prepare checks the fields its plan reads itself, so a gap in check_dir cannot reach the plan.
-    monkeypatch.setattr(official.submission_format, "check_dir", lambda path, tasks: [])
+    monkeypatch.setattr(official.submission_format, "check_dir", lambda *args: [])
     for fields, needle in [({"authors": []}, "authors must be"), ({"decoder": "-x"}, "module:attribute"),
                            ({"claims": ["qldpc-memory.72-12-6"] * 2}, "claims names a task twice"),
                            ({"training_regime": "x"}, "training_regime"), ({"submission_id": "other"}, "--id")]:
