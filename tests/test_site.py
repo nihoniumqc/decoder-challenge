@@ -19,6 +19,7 @@ import pytest
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "site"))
 import build  # noqa: E402
+import site_assets  # noqa: E402
 import site_data  # noqa: E402
 import site_exports  # noqa: E402
 import site_limits  # noqa: E402
@@ -260,7 +261,7 @@ def test_instance_specific_cards_and_tables(tmp_path):
     general, inst = task.split("<div class=regime>instance-specific</div>")
     assert "No valid entries yet." in general and "inst1" in inst
     assert "Reigning record: <b><a href='../entries/inst1.html'>inst1</a></b>" in inst
-    assert "data-label='Block LFR'" in inst and "<div class=boardwrap>" in inst
+    assert "data-label='Block LFR, 95% interval'" in inst and "<div class=boardwrap tabindex=0" in inst
 
 
 def test_zero_failures_show_the_clopper_pearson_bound(tmp_path):
@@ -626,15 +627,18 @@ def test_the_entry_page_shows_single_fault_rates_on_the_declared_tasks(tmp_path)
             "empty_syndrome_trivial": True, "fraction_correct": {"no_flip": 1.0, "flip": flip}} for b in ("x", "z")}}
     # An instance_specific entry has no [[25,1,5]] rates; a decoder that crashed on a task has a reason instead.
     known = {"passed": False, "reason": "single faults failed on two tasks",
-             "tasks": {QL: gate(0.5), SURF: {"passed": False, "reason": "exit 1: <boom>"}}}
+             "tasks": {QL: gate(0.5), SURF: {"passed": False, "reason": "exit 1: <boom>"}},
+             "pooled": {"qldpc-memory": {"correct": 1764, "faults": 1800, "passed": True}}}  # from suite version 0.2
     add_entry(root, "e1", {QL: task_result(QL, pooled(25))}, extra_env={"checks": {"passed": False, "checks": {
-        "known_answer": known, "unseen_model": {"passed": True}, "out_of_suite_qldpc": gate(0.99)}}})
+        "known_answer": known, "unseen_model": {"passed": True}, "out_of_suite_qldpc": gate(0.99), "out_of_suite_color": gate(0.99)}}})
     build.build(tmp_path / "out", root=root)
     entry = read(tmp_path, "entries/e1.html")
     assert f"{QL}: failed: X no-flip 100.0%, flip 50.0% &middot; Z no-flip 100.0%, flip 50.0%" in entry
     assert f"{SURF}: failed: exit 1: &lt;boom&gt;" in entry
+    assert "qldpc-memory, all sampled faults together: passed: 98.0% (1,764 of 1,800)" in entry
     assert "<dt>out-of-suite surface code</dt><dd>passed</dd>" in entry
-    assert "<dt>out-of-suite qLDPC code</dt><dd>passed (bar 98.0%): X no-flip 100.0%, flip 99.0%" in entry
+    for code in ("qLDPC", "color"):
+        assert f"<dt>out-of-suite {code} code</dt><dd>passed (bar 98.0%): X no-flip 100.0%, flip 99.0%" in entry
 
 
 def test_entry_page_shows_each_decoders_calibrated_cap_and_cpu(tmp_path):
@@ -1012,6 +1016,7 @@ def test_every_track_has_a_title(tmp_path):
     assert set(site_data.TRACK_TITLES) == set(site_data.TRACKS)
     build.build(tmp_path / "out", root=tree(tmp_path))
     assert "<h2>qLDPC memory</h2>" in read(tmp_path, "index.html")
+    assert "Color-code memory" not in read(tmp_path, "index.html")  # no task before suite version 0.2 (issue #278)
     assert "<dd>qLDPC memory (<code>qldpc-memory</code>)</dd>" in read(tmp_path, f"tasks/{QL}.html")
 
 
@@ -1631,7 +1636,7 @@ def test_the_multiple_of_a_sharded_task_covers_every_shard(tmp_path):
     root = tree(tmp_path)
     add_entry(root, "sharded", {QL: sharded})
     build.build(tmp_path / "out", root=root)
-    assert "2.00&times;<br><span class=note>500 s (one shard)</span>" in read(tmp_path, f"tasks/{QL}.html")
+    assert "2.00&times;<br><span class=note>500 s <wbr>(one shard)</span>" in read(tmp_path, f"tasks/{QL}.html")
     jobs[0]["wall_seconds"] = None
     assert site_data.time_multiple(sharded) is None
 
@@ -1884,3 +1889,43 @@ def test_an_entry_can_be_cited_and_its_authors_cannot_break_the_bibtex(tmp_path)
     assert f"url = {{{site_render.SITE_URL}/entries/e1.html}}" in bib
     assert "note = {Official result" in bib and "note = {Draft result" in cite("e2")
 
+
+def css_rule(css, selector, start=0):
+    """The declarations of the first rule for exactly this selector, from ``start`` on."""
+    found = re.compile(r"(?:^|[}\n])" + re.escape(selector) + r"\{([^}]*)\}").search(css, start)
+    assert found, selector
+    return found.group(1)
+
+
+def test_the_board_table_names_its_scroller_and_drops_no_figure(tmp_path):
+    root = tree(tmp_path)
+    add_entry(root, "e1", {QL: task_result(QL, pooled(12))})
+    build.build(tmp_path / "out", root=root)
+    page = read(tmp_path, f"tasks/{QL}.html")
+    assert "<div class=boardwrap tabindex=0 role=region aria-label='General entries'>" in page
+    head = page[page.index("<thead>"):page.index("</thead>")]
+    assert head.count("</th>") == len(site_pages.BOARD_COLS)
+    for column in ("Block LFR<br>95% interval", "Failures / shots", "Per basis", "Time", "Peak MB", "Authors"):
+        assert f">{column}</th>" in head
+    row = page[page.index("<td data-label='Entry'>"):].split("</tr>")[0]
+    po = pooled(12)
+    assert (f"<td data-label='Block LFR, 95% interval' class=num>{site_pages.lfr_pct(po['lfr'])}<br>"
+            f"<span class=note>{site_pages.interval(po)}</span></td>") in row
+    assert f"{po['failures']:,} / <wbr>{po['shots']:,}</td>" in row
+    for table in re.findall(r"<div class=boardwrap[^>]*>", read(tmp_path, "index.html")):
+        assert "tabindex=0" in table and re.search(r"aria-label='[^']+'", table)
+
+
+def test_the_styles_that_keep_text_inside_its_box():
+    css = site_assets.BOARD_CSS
+    wide, narrow = css.split("@media(max-width:820px){", 1)
+    assert "minmax(0,1fr)" in css_rule(wide, "dl.facts")
+    assert "grid-template-columns:minmax(0,1fr)" in css_rule(wide, ".taskcard dl.facts")  # at every width
+    assert "overflow-wrap:anywhere" in css_rule(wide, "code") and "overflow-wrap:anywhere" in css_rule(wide, "dl.facts dd")
+    assert "break-all" not in css
+    # On a phone each cell is a line of its own, with its label floated to the left of the value.
+    assert "flex:0 0 100%" in css_rule(narrow, "table.board td")
+    assert "float:left" in css_rule(narrow, "table.board td::before")
+    # The shared look gives code a light background, which would hide the hero's light text.
+    hero = css_rule(wide, "header.hero code")
+    assert "color:inherit" in hero and "background:rgba(255,255,255,.14)" in hero

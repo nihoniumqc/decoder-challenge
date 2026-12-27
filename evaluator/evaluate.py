@@ -2,6 +2,7 @@
 
     python evaluator/evaluate.py checks     --submission DIR --decoder MOD:ATTR --regime general --out OUT
     python evaluator/evaluate.py task       --submission DIR --decoder MOD:ATTR --task T --stage A --out OUT
+    python evaluator/evaluate.py draw       --tasks T [T ...] --out OUT --seeds SEEDS.json
     python evaluator/evaluate.py held-out   --submission DIR --decoder MOD:ATTR --code TRACK.CODE --out OUT
     python evaluator/evaluate.py reported   --submission DIR --decoder MOD:ATTR --task NAME --out OUT
     python evaluator/evaluate.py adjudicate --claim CLAIM.json --results OUT --stage A|final --out OUT
@@ -27,14 +28,21 @@ makes the task DNF: partial results are never scored.
   claimant in one container under that cap, and writes the task's result.
   An official run decodes the reigning record on the same shots in a job of
   its own (--leader-only, on the archived inputs), under its own runner's
-  cap, unless the entry is that record itself (own_record); without --claimant-only, as in development, both run here. A DNF
+  cap. From suite version 0.2 it does so on the claimed tasks alone, and an
+  entry that is the record itself gives its row (own_record). Without --claimant-only, as in development, both run here. A DNF
   claimant or reigning record is decoded once more on the same inputs on a
   fresh runner (--inputs-from, with --claimant-only or --leader-rerun). From
-  suite version 0.2, the claimant's first shard on seed A then also times the
-  entry one shot at a time (evaluator/shot_times.py), after its result is
-  written: reported only. The detection events and observables are archived as .npy files
+  suite version 0.2, the claimant's first shard on seed A also decodes a
+  random sample of its shots again in a fresh container (redecode), and then
+  times the entry one shot at a time (evaluator/shot_times.py), after its
+  result is written: reported only. The detection events and observables are archived as .npy files
   with their SHA-256. The seed is written only to the sealed part of the
   result, never to arguments, the environment or the log.
+- draw: the seed-A shots of every shard of several tasks, for the run that decodes a suite version's baselines
+  on one set of shots (official-baselines.yml), from suite version 0.2. Each unit gets a fresh seed per basis, as
+  in `task`. The seeds go to a file of their own and never into the results beside the shots, since the
+  baselines are still to decode them. `task --shared-inputs` decodes them, and adjudicate puts the seeds
+  back from results/seeds.json.
 - held-out: one code of the public held-out pool (evaluator/held_out.py), for a
   `general` entry from suite version 0.2. Serial BP+LSD-0 decodes fresh shots
   first; its wall-clock sets the entry's cap and its failures are what the
@@ -44,12 +52,15 @@ makes the task DNF: partial results are never scored.
   Its shots may come from another circuit than the decoder's model describes;
   the result records both, with their hashes. It changes no verdict either,
   and a lost result does not hold one up.
-- adjudicate: the significance rule. At stage A it applies Holm–Bonferroni
-  over the ranked tasks of each time category (evaluator/categories.py; v0.1
+- adjudicate: the significance rule. From suite version 0.2, a claim whose
+  entry failed over 10% more often on seed A than the reigning record is known
+  to stops before the record is decoded (evaluator/early_stop.py). At stage A
+  it applies Holm–Bonferroni over the ranked tasks of each time category (evaluator/categories.py; v0.1
   has one category and 4 tasks) and the 5% bar, and lists the tasks that go on to
   seed B. At `final` it adds the seed-B replication test and the pooled 5%
   bar (and, from suite version 0.2, the condition that neither basis is more
-  than 5% worse than the leader's), and writes the result envelope with its SHA-256. The envelope lists
+  than 5% worse than the leader's; an entry whose second decode differed fails
+  the checks), and writes the result envelope with its SHA-256. The envelope lists
   every protocol rerun (protocol_reruns), and the claimed tasks whose
   reigning record stayed DNF, which are owed a fresh seed pair
   (fresh_seed_pair_tasks; see official.py prepare). It refuses to go on when
@@ -90,6 +101,7 @@ sys.path.insert(0, str(ROOT / "runner"))
 sys.path.insert(0, str(ROOT / "evaluator"))
 import categories  # noqa: E402
 import contract  # noqa: E402
+import early_stop  # noqa: E402
 import held_out  # noqa: E402
 import known_answer  # noqa: E402
 import reported  # noqa: E402
@@ -99,7 +111,7 @@ import shot_times  # noqa: E402
 import stats  # noqa: E402
 import worker_image  # noqa: E402
 
-EVALUATOR_FILES = ("evaluator/evaluate.py", "evaluator/stats.py", "evaluator/shards.py", "evaluator/categories.py", "evaluator/held_out.py", "evaluator/reported.py",
+EVALUATOR_FILES = ("evaluator/evaluate.py", "evaluator/stats.py", "evaluator/shards.py", "evaluator/categories.py", "evaluator/early_stop.py", "evaluator/held_out.py", "evaluator/reported.py",
                    "evaluator/shot_times.py", "runner/worker.py", "runner/shot_worker.py", "runner/sandbox.py",
                    "runner/contract.py", "runner/known_answer.py", "runner/worker_image.py",
                    "container/Dockerfile", "container/requirements.txt", "suite/build.py", "suite/suite.json",
@@ -126,6 +138,11 @@ CALIBRATION_MIN_SHOTS = 300
 # flagged.
 CAP_CEILING = 1.5
 UNSEEN_SHOTS = 2000
+# From suite version 0.2, the claimant's first shard on seed A decodes a sample of its shots again: one in
+# REDECODE_ONE_IN per basis, or fewer where a try's time is under REDECODE_MARGIN x what they should take. A try
+# that gives no predictions is made once more, so the job's time left is shared between two.
+REDECODE_ONE_IN = 10
+REDECODE_MARGIN = 3
 # The least a held-out or reported-only decode is given: the reference can take seconds on a small code, and an entry's imports
 # and compilation do not shrink with it.
 HELD_OUT_MIN_CAP_S = 600
@@ -372,6 +389,12 @@ def calibrate_cap(run, tids, dets, shots, nominal, multiplier=CAP_MULTIPLIER):
 # ---------------------------------------------------------------- checks
 
 
+# (track, name of the check, suite.json's list of its models): the undecomposed code in no task that a `general`
+# entry on the track is tested on. color-memory has tasks from suite version 0.2 (suite/next.json).
+OUT_OF_SUITE = (("qldpc-memory", "out_of_suite_qldpc", "out_of_suite_tasks"),
+                ("color-memory", "out_of_suite_color", "out_of_suite_color_tasks"))
+
+
 def unseen_model():
     """A public model outside the suite: a distance-3 unrotated surface code memory at p = 0.003.
 
@@ -413,10 +436,20 @@ def task_gate_cap(s, name, shots):
     return max(GATE_CAP_S, nominal * CAP_CEILING * shots / (2 * budget))
 
 
+def pool_faults(gates):
+    """The single faults of several sampled gates counted together, against the bar (RULES.md, "Valid entries")."""
+    correct, faults = (sum(g["single_faults"][k] for g in gates) for k in ("correct", "faults"))
+    return {"correct": correct, "faults": faults, "passed": correct / faults >= known_answer.BAR}
+
+
 def single_fault_gate(run, args, tids, sample=None, cap=None):
     """The split single-fault gate on one code's models, one per basis, plus an empty syndrome per basis.
 
-    Every fault is decoded, or `sample` per group. `cap` maps the shot count to a time cap."""
+    Every fault is decoded, or `sample` per group. `cap` maps the shot count to a time cap. From suite version 0.2
+    a sampled group is held to known_answer.SAMPLE_FLOOR, and `single_faults` has the counts that the caller holds
+    to the bar with pool_faults."""
+    pooled = bool(sample) and categories.in_force(suite()["version"])
+    floor = known_answer.SAMPLE_FLOOR if pooled else known_answer.BAR
     models, dets, truth = {}, {}, {}
     for tid in tids:
         b = tid.split("-")[-2]
@@ -435,29 +468,41 @@ def single_fault_gate(run, args, tids, sample=None, cap=None):
         gate["reason"] = r["error"]
         return gate
     gate["bases"] = {}
+    correct = 0
     for b, pred in r["preds"].items():
         empty_ok = not pred[0].any()
-        passed, rates = known_answer.gate(pred[1:], truth[b])
+        passed, rates = known_answer.gate(pred[1:], truth[b], floor)
+        correct += int(np.all(pred[1:] == truth[b], axis=1).sum())
         gate["bases"][b] = {"empty_syndrome_trivial": empty_ok, "fraction_correct": rates,
                             "passed": passed and empty_ok}
     gate["passed"] = all(g["passed"] for g in gate["bases"].values())
     gate["bar"] = known_answer.BAR
+    if pooled:
+        gate["group_floor"] = floor
+        gate["single_faults"] = {"correct": correct, "faults": sum(map(len, truth.values()))}
     return gate
+
+
+def surface_checks(tasks):
+    """Whether a `general` entry is also checked on surface codes in no task: always, unless every task it declares
+    is on `color-memory`. A decoder for color codes may need their detector coordinates, which surface codes lack."""
+    return {t.split(".", 1)[0] for t in tasks} != {"color-memory"}
 
 
 def known_answer_check(run, s, args, tasks):
     """The single-fault gate on what the entry declares.
 
     An `instance_specific` entry is tested on each task it declares, and on no other code. A `general`
-    entry is tested on each `qldpc-memory` task it declares, and on [[25,1,5]], whatever its track: it
+    entry is tested on each task it declares off the surface track, and on [[25,1,5]], whatever its track: it
     works from the model alone, so a code outside its tasks is a fair question. The [[25,1,5]] result
     is at the top of the record, as in every earlier envelope, and the tasks' results are under `tasks`.
+    A `general` entry on the color code alone is not tested on [[25,1,5]]: see surface_checks.
     """
     general = args.regime == "general"
-    gate = single_fault_gate(run, args, s["known_answer_tasks"]) if general else {"passed": True}
+    gate = single_fault_gate(run, args, s["known_answer_tasks"]) if general and surface_checks(tasks) else {"passed": True}
     own = {}
     for task in categories.tasks_of(tasks):
-        if general and not task.startswith("qldpc-memory."):
+        if general and task.startswith("surface-memory."):
             continue
         # A task declared in two time categories is one model: it is checked once, within the longer cap.
         names = [n for n in tasks if categories.task_of(n) == task]
@@ -470,15 +515,29 @@ def known_answer_check(run, s, args, tasks):
             gate["passed"] = False
             gate.setdefault("reason", "single faults failed on " + "; ".join(
                 f"{t} ({own[t]['reason']})" if own[t].get("reason") else t for t in failed))
+    # From suite version 0.2 the bar holds for the declared tasks of a track together. A task with no counts failed.
+    pools = {}
+    for t, g in own.items():
+        if "single_faults" in g:
+            pools.setdefault(t.split(".", 1)[0], []).append(g)
+    if pools:
+        gate["pooled"] = {track: pool_faults(gates) for track, gates in pools.items()}
+        low = [f"{p['correct']} of {p['faults']} right on {track}, under {known_answer.BAR:.0%}"
+               for track, p in gate["pooled"].items() if not p["passed"]]
+        if low:
+            gate["passed"] = False
+            gate["reason"] = "; ".join([*([gate["reason"]] if gate.get("reason") else []), "single faults: " + ", ".join(low)])
     return gate
 
 
 def smoke_task(s, args, tasks):
     """The smoke check's model: the undecomposed [[72,12,6]], or the surface reference model for an entry on
-    the surface track only (where matching decoders, which need a decomposed model, apply). An
-    `instance_specific` entry that does not declare that code gets the Z basis of its first declared task."""
+    the surface track only (where matching decoders, which need a decomposed model, apply). An entry on
+    `color-memory` only, and an `instance_specific` one that does not declare that code, get the Z basis of their
+    first declared task."""
     tid = s["smoke_task"] if any(t.startswith("qldpc-memory.") for t in tasks) else s["surface_smoke_task"]
-    if args.regime == "instance_specific" and tid.rsplit("-", 2)[0] not in categories.tasks_of(tasks):
+    own = args.regime == "instance_specific" or not surface_checks(tasks)
+    if own and tid.rsplit("-", 2)[0] not in categories.tasks_of(tasks):
         tid = next(t["id"] for t in task_pair(tasks[0]) if t["basis"] == "Z")
     return tid
 
@@ -517,9 +576,9 @@ def cmd_checks(args):
             smoke["passed"] = smoke["deterministic"] and smoke["permutation_consistent"]
         rec["checks"]["smoke"] = smoke
 
-        # 3. For general entries, the public out-of-suite smoke checks: a small decomposed surface code,
-        # and on the qldpc-memory track the single-fault gate on an undecomposed qLDPC code in no task.
-        if args.regime == "general":
+        # 3. For general entries, the public out-of-suite smoke checks: a small decomposed surface code, and on
+        # the qldpc-memory and color-memory tracks the single-fault gate on an undecomposed code in no task.
+        if args.regime == "general" and surface_checks(tasks):
             c, dem = unseen_model()
             dd, oo = c.compile_detector_sampler(seed=args.check_seed).sample(
                 UNSEEN_SHOTS, separate_observables=True, bit_packed=True)
@@ -533,10 +592,14 @@ def cmd_checks(args):
                 zeros = int(truth.any(axis=1).sum())
                 un.update(failures=fails, all_zeros_failures=zeros, passed=fails < zeros)
             rec["checks"]["unseen_model"] = un
-            if "qldpc-memory" in tracks:
-                tids = s["out_of_suite_tasks"]
-                rec["checks"]["out_of_suite_qldpc"] = {
-                    "model": tids[0].rsplit("-", 2)[0], **single_fault_gate(run, args, tids, s["known_answer_sample"])}
+        for track, check, key in OUT_OF_SUITE if args.regime == "general" else ():
+            if track in tracks:
+                tids = s[key]
+                g = single_fault_gate(run, args, tids, s["known_answer_sample"])
+                if "single_faults" in g and not pool_faults([g])["passed"]:
+                    n = g["single_faults"]
+                    g.update(passed=False, reason=f"{n['correct']} of {n['faults']} single faults right, under {g['bar']:.0%}")
+                rec["checks"][check] = {"model": tids[0].rsplit("-", 2)[0], **g}
     rec["passed"] = all(c["passed"] for c in rec["checks"].values())
     rec["environment"] = environment(args.image)
     rec["evaluator"] = evaluator_version()
@@ -568,6 +631,46 @@ def decode_entry(run, entry, tids, dets, cap_s):
     return run.run(entry["submission"], entry["decoder"], models, {t.split("-")[-2]: dets[t] for t in tids}, cap_s)
 
 
+def redecode_shots(shots, wall_s, try_s):
+    """Shots per basis of the second decode, for a run of `shots` that took wall_s, where a try may take try_s."""
+    return max(1, int(shots * min(1 / REDECODE_ONE_IN, try_s / (REDECODE_MARGIN * wall_s))))
+
+
+def redecode(run, entry, tids, dets, first, cap_s, used_s, seed):
+    """Decode a random sample of the shots again, in random order and in a fresh container, and compare each
+    prediction with the one in the scored run (`first`). An answer that depends on the other shots of the call, on
+    a shot's place among them or on chance differs here (RULES.md, "Valid entries").
+
+    The sample is drawn once the scored run is over, from `seed`, so no decoder can prepare for it. It runs in the
+    same job, on the same CPU, within the entry's cap or half of what the job has left (it has used used_s).
+
+    A crash or a timeout may be the host's, so the same sample is then decoded once more, in another fresh
+    container: `rerun` says why. An entry that gives no predictions twice gave them before, so that fails. A
+    different prediction is never tried again. A container that does not start says nothing of the entry: the job
+    stops, as for any host error."""
+    try_s = (shot_times.JOB_S - used_s) / 2
+    shots = len(dets[tids[0]])
+    k = redecode_shots(shots, first["wall_seconds"], try_s)
+    rng = np.random.default_rng(seed)
+    pick = {t: rng.choice(shots, k, replace=False) for t in tids}
+    rec = {"passed": False, "shots_per_basis": k, "wall_seconds": 0.0}
+    for last in (False, True):
+        r = decode_entry(run, entry, tids, {t: dets[t][pick[t]] for t in tids}, min(cap_s, try_s))
+        if r.get("status") == "error":
+            raise SystemExit(f"the container of the second decode did not start: {r['error']}")
+        rec["wall_seconds"] += r["wall_seconds"]  # over both tries: the single-shot times get what the job has left
+        if r["preds"] is not None:
+            break
+        if last:
+            return {**rec, "reason": f"twice no predictions for {2 * k} shots it had decoded: {r['error']}"}
+        rec["rerun"] = r["error"]
+    rec["differing"] = sum(int(np.any(r["preds"][b] != first["preds"][b][pick[t]], axis=1).sum())
+                           for t in tids for b in [t.split("-")[-2]])
+    if rec["differing"]:
+        return {**rec, "reason": f"{rec['differing']} of {2 * k} shots got another prediction"}
+    return {**rec, "passed": True}
+
+
 def time_single_shots(args, entry, tids, dets, budget_s=None):
     """The entry's shot_times figures. Whatever goes wrong here is only a reason to have none: the task's result
     is already written, and nothing reads the figures to judge it."""
@@ -584,6 +687,52 @@ def leader_for(task, regime):
     leaders = json.loads((ROOT / "board" / "leaders.json").read_text())
     entry = leaders["leaders"].get(f"{task}|{regime}") or leaders["leaders"][f"{task}|initial"]
     return {"submission": str(ROOT / entry["submission"]), "decoder": entry["decoder"], "id": entry["id"]}
+
+
+def cmd_draw(args):
+    s = suite()
+    check_manifest()
+    if not categories.in_force(s["version"]):
+        raise SystemExit(f"shared shots start with suite version 0.2, and suite/suite.json is at {s['version']}")
+    unknown = sorted(set(args.tasks) - set(ranked_tasks()))
+    if unknown:
+        raise SystemExit(f"not ranked tasks: {unknown}")
+    draft = args.draft_seed is not None or not s["frozen"]
+    env = {k: v for k, v in environment(sandbox.UNSANDBOXED).items() if not k.startswith("image")}
+    sealed = {}
+    for n, task in enumerate(dict.fromkeys(args.tasks)):
+        shots = args.shots or categories.budget(s, task)[0]
+        tids = [t["id"] for t in task_pair(task)]
+        for shard in range(s["shards"]):
+            unit = unit_name(task, "A", shard)
+            arrays = pathlib.Path(args.out) / unit / "arrays"
+            arrays.mkdir(parents=True, exist_ok=True)
+            hashes, sealed[unit] = {}, {}
+            for i, tid in enumerate(tids):
+                seed = fresh_seed() if args.draft_seed is None else args.draft_seed + 2 * (n * s["shards"] + shard) + i
+                dets, obs, _ = sample(tid, shots, seed)
+                np.save(arrays / f"{tid}.dets.npy", dets)
+                np.save(arrays / f"{tid}.obs.npy", obs)
+                hashes[tid] = {"dets_sha256": sha_array(dets), "obs_sha256": sha_array(obs)}
+                sealed[unit][tid] = seed
+            write(arrays.parent, "result.json", {
+                "label": "draft" if draft else "official", "task": task, "stage": "A", "shard": shard,
+                "shots_per_basis": shots, "arrays": hashes, "sealed": {"seeds": {}}, "environment": env})
+    pathlib.Path(args.seeds).write_text(json.dumps(sealed, separators=(",", ":")))
+    print(json.dumps({"units": len(sealed)}))  # never the seeds: the shots are still to be decoded
+    return 0
+
+
+def check_shared(prev, args, shots, dets, obs, draft):
+    """Refuse shared shots that are not the ones `draw` made for this task and shard, at this commit."""
+    want = {"task": args.task, "stage": args.stage, "shots_per_basis": shots, "label": "draft" if draft else "official"}
+    wrong = {k: prev.get(k) for k, v in want.items() if prev.get(k) != v}
+    if wrong:
+        raise SystemExit(f"--shared-inputs holds {wrong}, and this decode needs {({k: want[k] for k in wrong})}")
+    if prev["environment"]["evaluator_commit"] != evaluator_commit():
+        raise SystemExit("--shared-inputs was drawn at another commit than this job's")
+    if prev["arrays"] != {t: {"dets_sha256": sha_array(dets[t]), "obs_sha256": sha_array(obs[t])} for t in dets}:
+        raise SystemExit("--shared-inputs: the arrays do not match their recorded hashes")
 
 
 def cmd_task(args):
@@ -604,6 +753,8 @@ def cmd_task(args):
     refuse_unsandboxed(args.image, draft)
     if args.shot_times and args.draft_seed is None:
         raise SystemExit("--shot-times is for development: pass --draft-seed too")
+    if args.redecode and args.draft_seed is None:
+        raise SystemExit("--redecode is for development: pass --draft-seed too")
     if not 0 <= args.shard < s["shards"]:
         raise SystemExit(f"--shard {args.shard}: suite/suite.json splits a claimed task into shards 0 to "
                          f"{s['shards'] - 1}")
@@ -620,6 +771,10 @@ def cmd_task(args):
         raise SystemExit("--leader-only decodes the reigning record on archived inputs: pass --inputs-from")
     if sum(map(bool, (args.leader_only, args.leader_is_only, args.claimant_only))) > 1:
         raise SystemExit("--claimant-only, --leader-only and --leader-is-only are exclusive")
+    if args.shared_inputs and (args.inputs_from or not args.claimant_only or args.stage != "A"
+                               or not categories.in_force(s["version"])):
+        raise SystemExit("--shared-inputs is for a baseline's own first decode on seed A, from suite version 0.2: pass "
+                         "--claimant-only and --stage A, and not --inputs-from")
     # The claim's leaders are known before anything runs, so a bad invocation fails before calibration.
     leader = leader_for(args.task, args.regime)
     # A general entry that becomes a significant record also replaces the instance_specific
@@ -635,15 +790,18 @@ def cmd_task(args):
     arrays = out / "arrays"
     arrays.mkdir(parents=True, exist_ok=True)
     seeds, dets, obs, nobs = {}, {}, {}, {}
-    if args.inputs_from:
-        # A DNF rerun, or a leader's decode: the same inputs, on a fresh runner.
-        prev = json.loads((pathlib.Path(args.inputs_from) / "result.json").read_text())
+    source = args.inputs_from or args.shared_inputs
+    if source:
+        # A DNF rerun, or a leader's decode: the same inputs, on a fresh runner. Or the shots of a shared run.
+        prev = json.loads((pathlib.Path(source) / "result.json").read_text())
         if prev.get("shard", 0) != args.shard:
-            raise SystemExit(f"--inputs-from holds shard {prev.get('shard', 0)}, not --shard {args.shard}")
+            raise SystemExit(f"{'--inputs-from' if args.inputs_from else '--shared-inputs'} holds shard {prev.get('shard', 0)}, not --shard {args.shard}")
         for tid in tids:
-            dets[tid] = np.load(pathlib.Path(args.inputs_from) / "arrays" / f"{tid}.dets.npy")
-            obs[tid] = np.load(pathlib.Path(args.inputs_from) / "arrays" / f"{tid}.obs.npy")
+            dets[tid] = np.load(pathlib.Path(source) / "arrays" / f"{tid}.dets.npy")
+            obs[tid] = np.load(pathlib.Path(source) / "arrays" / f"{tid}.obs.npy")
             nobs[tid] = stim.DetectorErrorModel(model_text(tid)).num_observables
+        if args.shared_inputs:
+            check_shared(prev, args, shots, dets, obs, draft)
         seeds = prev["sealed"]["seeds"]
         shots = len(dets[tids[0]])
     else:
@@ -668,9 +826,16 @@ def cmd_task(args):
            "decoders": {}}
     if args.shard:
         rec["shard"] = args.shard
+    if args.shared_inputs:
+        rec["shared_inputs"] = prev["environment"]  # where the shots were sampled: not on this job's runner
     masks = {}
     cpu = environment_cpu()
     calibration = None
+    # What an official run adds from suite version 0.2, in one shard's job per task, on seed A. A DNF rerun that
+    # finished stands in for the first try here too.
+    first_job = args.stage == "A" and not args.shard
+    official_extras = args.draft_seed is None and categories.in_force(s["version"])
+    redecode_seed = None
     with sandbox.work_dir(args.image, dir=os.environ.get("RUNNER_TEMP")) as wd:
         run = Runner(args.image, wd)
         if args.cap_seconds is None:
@@ -706,20 +871,22 @@ def cmd_task(args):
                                "wilson95": stats.wilson(f, 2 * shots),
                                "cp_upper95": stats.clopper_pearson_upper(f, 2 * shots) if f == 0 else None}
             rec["decoders"][role] = d
+            if role == "claimant" and role in masks and first_job and (args.redecode or official_extras):
+                redecode_seed = fresh_seed() if args.draft_seed is None else args.draft_seed
+                used = r["wall_seconds"] + ((calibration or {}).get("wall_seconds") or 0)
+                d["redecode"] = redecode(run, entry, tids, dets, r, cap, used, redecode_seed)
     zeros = sum(int(np.unpackbits(obs[t], axis=1, bitorder="little")[:, :nobs[t]].any(axis=1).sum()) for t in tids)
     rec["all_zeros_failures"] = zeros
     if "claimant" in masks and "leader" in masks:
         c, ldr = masks["claimant"], masks["leader"]
         rec["paired"] = {"wins": int((ldr & ~c).sum()), "losses": int((c & ~ldr).sum())}
-    rec["sealed"] = {"seeds": seeds}
+    rec["sealed"] = {"seeds": seeds, **({} if redecode_seed is None else {"redecode_seed": redecode_seed})}
     rec["environment"] = environment(args.image)
     rec["evaluator"] = evaluator_version()
     write(out, "result.json", rec)
-    # One shard's job per task, on seed A; a DNF rerun that finished times the entry in place of the first try.
-    if "claimant" in masks and args.stage == "A" and not args.shard and (
-            args.shot_times or (args.draft_seed is None and held_out.in_force(s["version"]))):
+    if "claimant" in masks and first_job and (args.shot_times or official_extras):
         cl = rec["decoders"]["claimant"]
-        used = (cl["wall_seconds"] or 0) + ((calibration or {}).get("wall_seconds") or 0)
+        used = sum((x or {}).get("wall_seconds") or 0 for x in (cl, calibration, cl.get("redecode")))
         cl["shot_times"] = {**time_single_shots(args, claimant, tids, dets, shot_times.budget(used)),
                             **shot_times.batch(cl["self_reported"], shots)}
         write(out, "result.json", rec)
@@ -925,6 +1092,11 @@ def load_results(results, stage, expect=None, shards=None):
             raise SystemExit(f"{p.parent.name}: a second result for shard {key[1]} of {key[0]}, stage {stage}")
         kind[key] = r
     root = pathlib.Path(results)
+    # The seeds of a shared run are kept out of the results until every baseline has decoded (cmd_draw).
+    drawn = json.loads((root / "seeds.json").read_text()) if (root / "seeds.json").exists() else {}
+    for (task, shard), base in first.items():
+        if base.get("shared_inputs"):
+            base["sealed"]["seeds"] = drawn.get(unit_name(task, stage, shard), {})
     out = {}
     for (task, shard), base in sorted(first.items()):
         merged = json.loads(json.dumps(base))
@@ -1061,9 +1233,8 @@ def _pool_decoder(decs):
     for key in ("cap_seconds", "cap_calibration", "cpu_model", "wall_seconds", "self_reported"):
         if key in worst:
             out[key] = worst[key]
-    timed = [d["shot_times"] for d in decs if "shot_times" in d]
-    if timed:
-        out["shot_times"] = timed[0]  # one shard's job times single shots
+    for key in ("redecode", "shot_times"):  # one shard's job does each
+        out.update({key: d[key] for d in decs if key in d})
     out["peak_memory_bytes"] = max((d.get("peak_memory_bytes") or 0 for d in decs), default=0) or None
     out["bases"] = {}
     if not bad:
@@ -1173,11 +1344,18 @@ def leader_is_missing(r):
             and not any(d.get("role") == "leader_is" for d in r.get("dropped", [])))
 
 
+def leader_missing(r):
+    """True when `r`, the result of a claimed task, has no decode of the reigning record and nothing says why."""
+    return ("leader" not in r["decoders"] and not r["decoders"]["claimant"]["dnf"]
+            and not any(d.get("role") == "leader" for d in r.get("dropped", [])))
+
+
 LEADER_IS_MISSING = "the instance_specific leader's own decode (the -is job) is missing"
 
 
-def stage_a(claim, results, leader="leader", family=None):
-    """Holm over the fixed family of ranked tasks, one per time category, and the seed-A bar."""
+def stage_a(claim, results, leader="leader", family=None, stops=None):
+    """Holm over the fixed family of ranked tasks, one per time category, and the seed-A bar. `stops`: the claims that
+    stopped early (early_stop.stopped). They enter with p = 1, as an unclaimed task does."""
     family = family or ranked_tasks()
     pvals, rows = {}, {}
     for task in family:
@@ -1185,6 +1363,11 @@ def stage_a(claim, results, leader="leader", family=None):
         # Only the tasks the submission claims enter Holm with a real p-value: the plan's
         # "tasks" are every task the entry is evaluated on, its "claims" the ones it claims.
         row = {"claimed": task in claim.get("claims", [])}
+        if row["claimed"] and task in (stops or {}):
+            pvals[task] = row["p"] = 1.0
+            row.update(claimant_dnf=False, stopped_early=stops[task])
+            rows[task] = row
+            continue
         if row["claimed"] and leader == "instance_specific" and leader_is_missing(results.get(task)):
             # Not a loss: cmd_adjudicate refuses to go on until the job is rerun.
             pvals[task] = row["p"] = 1.0
@@ -1338,21 +1521,52 @@ def evidence_level(env, task):
     return "reproduced"
 
 
+def stopped_early(claim, results):
+    """The claims that stopped early, from the first decodes in `results` (load_results), as official.py leader
+    decided it before the reigning record's jobs. A task with a DNF rerun had no such decision."""
+    first = {t: r["decoders"]["claimant"] for t, r in results.items() if not r.get("rerun_of_dnf")}
+    return early_stop.stopped(claim, {t: cl.get("shards") or [cl] for t, cl in first.items()})
+
+
+def redecode_check(results):
+    """The determinism check on official shots, from each task's second decode, or None where there was none."""
+    tasks = {t: r["decoders"]["claimant"]["redecode"] for t, r in results.items()
+             if "redecode" in r["decoders"]["claimant"]}
+    if not tasks:
+        return None
+    why = "; ".join(f"{t}: {x['reason']}" for t, x in tasks.items() if not x["passed"])
+    return {"passed": not why, "tasks": tasks, **({"reason": why} if why else {})}
+
+
 def cmd_adjudicate(args):
     claim = json.loads(pathlib.Path(args.claim).read_text())
     shards = claim.get("shards") or {}
     a = load_results(args.results, "A", shards=shards)
     a.update({t: own_record(a[t]) for t in claim.get("own_records", []) if t in a})
+    if args.stage != "A":
+        bare = [t for t, r in a.items() if r.get("shared_inputs")
+                and not all(x["sealed"]["seeds"] for x in r.get("shards", [r]))]
+        if bare:
+            raise SystemExit(f"results/seeds.json does not give the seeds of the shared shots of {', '.join(bare)}")
     s = suite()
     # A rescored result keeps the family it was published with: a later suite version ranks more tasks, and a
     # larger family would test an old claim at a stricter level.
     family = getattr(args, "family", None) or ranked_tasks()
-    rows = stage_a(claim, a, family=family)
+    stops = stopped_early(claim, a)
+    rows = stage_a(claim, a, family=family, stops=stops)
     # Draft unless the suite is frozen: with no stage-A results (failed checks), `a` is empty.
     draft = not s["frozen"] or any(r["label"] == "draft" for r in a.values())
     # The rules a result is judged under are those of its suite version: rescoring one published under an
     # earlier version passes that version, so a later rule never changes an old verdict.
-    margin = stats.basis_margin(getattr(args, "rules_version", None) or s["version"])
+    rules = getattr(args, "rules_version", None) or s["version"]
+    margin = stats.basis_margin(rules)
+    second = redecode_check(a) if categories.in_force(rules) else None
+    if categories.in_force(rules):
+        # From 0.2 an unclaimed task has no such decode by design, so a claimed one is checked for it here.
+        missing = [t for t in claim.get("claims", []) if t in a and t not in stops and leader_missing(a[t])]
+        if missing:
+            raise SystemExit(f"the reigning record's decode is missing for {', '.join(missing)}: rerun the failed "
+                             "leader-a job, then this one. A missing decode is never read as a loss.")
     out = {"label": "draft" if draft else "official", "task_version": s["version"],
            "task_versions": {name: task_version(name, s) for name in family},
            "claim": claim, "family": family, "family_alpha": FAMILY_ALPHA, "bar": BAR, "stage_a": rows}
@@ -1362,7 +1576,10 @@ def cmd_adjudicate(args):
         # family_alpha holds within each of these, not over all of them together.
         out["families"] = categories.families(family)
     general = claim.get("training_regime") == "general"
-    rows_is = stage_a(claim, a, leader="instance_specific", family=family) if general else {}
+    rows_is = stage_a(claim, a, leader="instance_specific", family=family, stops=stops) if general else {}
+    if second and not second["passed"]:  # not a valid entry, so it needs no seed B
+        for row in (*rows.values(), *rows_is.values()):
+            row["to_seed_b"] = False
     # Stage B is loaded once, for the missing-decode check and the verdicts alike.
     b = load_results(args.results, "B", expect=a, shards=shards) if args.stage != "A" else {}
     if general:
@@ -1391,6 +1608,8 @@ def cmd_adjudicate(args):
     verdicts = {}
     for task, row in rows.items():
         v = {"significant_record": False}
+        if task in stops:
+            v.update(stopped_early=True, reason=early_stop.reason(stops[task]))
         if row["claimed"] and row.get("leader_dnf") and not row.get("claimant_dnf"):
             v.update(reason=FRESH_PAIR_REASON % "A", rerun_fresh_seed_pair=True)
         if row["to_seed_b"]:
@@ -1421,8 +1640,11 @@ def cmd_adjudicate(args):
         cl = r["decoders"]["claimant"]
         # A sharded task has its seeds and array hashes under "shards", one record each.
         entry = {"stage_a": {k: r[k] for k in ("shots_per_basis", "cap_seconds", "arrays", "all_zeros_failures", "sealed",
-                                               "environment", "evaluator", "label", "shards") if k in r},
+                                               "environment", "evaluator", "label", "shards", "shared_inputs") if k in r},
                  "claimant": cl, "leader": r["decoders"].get("leader")}
+        if categories.in_force(rules) and "leader" not in r["decoders"] and (
+                task in stops or not rows.get(task, {}).get("claimed")):
+            entry["leader_not_decoded"] = r["leader"]  # the reigning record, which no verdict reads here
         if r["decoders"].get("leader_is"):
             entry["leader_is"] = r["decoders"]["leader_is"]
         if r.get("dropped"):
@@ -1452,16 +1674,20 @@ def cmd_adjudicate(args):
     # or is no better than all-zeros on a task can never become a significant record there.
     cp = pathlib.Path(args.checks) if args.checks else None
     checks = json.loads(cp.read_text()) if cp and cp.exists() else {"passed": False, "reason": "no checks on record"}
+    decoded_more = checks.get("passed")  # whether held-out codes and reported-only tasks ran, before `second`
+    if second:
+        checks = {**checks, "passed": bool(checks.get("passed") and second["passed"]),
+                  "checks": {**checks.get("checks", {}), "redecode": second}}
     out["checks"] = checks
     out["valid_tasks"] = {t: bool(checks.get("passed") and not e["claimant"]["dnf"]
                                   and e.get("time", {"met": True})["met"]
                                   and e["claimant"]["pooled"]["failures"] < e["stage_a"]["all_zeros_failures"])
                           for t, e in tasks.items()}
     out["valid"] = any(out["valid_tasks"].values())
-    if claim.get("held_out") and checks.get("passed"):
+    if claim.get("held_out") and decoded_more:
         # Reported only: nothing below reads it. An entry that failed the checks was given no fresh shots.
         out["held_out"] = load_held_out(args.results, claim["held_out"])
-    if claim.get("reported") and checks.get("passed"):
+    if claim.get("reported") and decoded_more:
         out["reported"] = load_reported(args.results, claim["reported"])  # reported only, likewise
     for task, v in verdicts.items():
         if v["significant_record"] and not out["valid_tasks"].get(task):
@@ -1480,6 +1706,9 @@ def cmd_adjudicate(args):
     for task, e in tasks.items():
         if checks.get("passed") and not e.get("time", {"met": True})["met"]:
             verdicts[task]["reason"] = categories.over_limit(e["time"])  # claimed or not: why it is not valid here
+    if decoded_more and second and not second["passed"]:
+        for task in tasks:
+            verdicts[task]["reason"] = f"the determinism check failed on official shots ({second['reason']})"
     if claim.get("protocol_rerun"):
         # This run is the attempt's one fresh seed pair: a reigning record DNF again owes nothing more.
         for v in verdicts.values():
@@ -1488,6 +1717,8 @@ def cmd_adjudicate(args):
     # A fresh-pair rerun runs and claims only the owed tasks: its envelope covers those alone, and the
     # attempt's settled tasks stay in the first run's envelope (official.py publish appends this one).
     out["protocol_reruns"] = protocol_reruns(a, b, verdicts)
+    if stops:
+        out["stopped_early_tasks"] = list(stops)  # for the ledger (official.py publish)
     out["fresh_seed_pair_tasks"] = [t for t, v in verdicts.items() if v.get("rerun_fresh_seed_pair")]
 
     # Set after the validity gate above, and before the hash, so the level is bound with the result.
@@ -1716,6 +1947,7 @@ def main(argv=None):
     p.add_argument("--cap-seconds", type=float, help="the task's cap; draft only, until the suite is frozen")
     p.add_argument("--draft-seed", type=int, help="a fixed seed instead of a fresh one; the result is draft")
     p.add_argument("--inputs-from", help="rerun on the archived inputs of an earlier result (DNF confirmation)")
+    p.add_argument("--shared-inputs", help="the first decode of a baseline on shots `draw` made for several baselines")
     p.add_argument("--claimant-only", action="store_true",
                    help="skip the leader: it runs in a job of its own (--leader-only), or not at all (preflight)")
     p.add_argument("--leader-only", action="store_true",
@@ -1727,6 +1959,15 @@ def main(argv=None):
     p.add_argument("--shot-times", action="store_true",
                    help="also time the entry one shot at a time, as official runs do from suite version 0.2; "
                         "development only, with --draft-seed")
+    p.add_argument("--redecode", action="store_true",
+                   help="also decode a random tenth of the shots again and compare, as official runs do from suite "
+                        "version 0.2; development only, with --draft-seed")
+    p = sub.add_parser("draw", help="the shots of a run that decodes several baselines on one set")
+    p.add_argument("--tasks", nargs="+", required=True, metavar="TASK")
+    p.add_argument("--out", required=True)
+    p.add_argument("--seeds", required=True, help="where the seeds go: never next to the shots")
+    p.add_argument("--shots", type=int, help="shots per basis instead of the suite's, for development")
+    p.add_argument("--draft-seed", type=int, help="a fixed seed instead of fresh ones; the results are draft")
     p = sub.add_parser("held-out", parents=[common])
     p.add_argument("--submission", required=True)
     p.add_argument("--submission-id", default="claimant")
@@ -1753,7 +1994,7 @@ def main(argv=None):
     p.add_argument("--run", type=int, default=0,
                    help="which run of a board record: 0 its first run (default), N its Nth fresh_seed_pair_runs entry")
     args = ap.parse_args(argv)
-    return {"checks": cmd_checks, "task": cmd_task, "held-out": cmd_held_out,
+    return {"checks": cmd_checks, "task": cmd_task, "draw": cmd_draw, "held-out": cmd_held_out,
             "reported": cmd_reported, "adjudicate": cmd_adjudicate, "rescore": cmd_rescore}[args.cmd](args)
 
 

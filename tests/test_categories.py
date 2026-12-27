@@ -289,7 +289,7 @@ def ranked_02(board, monkeypatch):  # noqa: F811
 
 def fast_candidate(tmp, claims, names=(T, FAST)):
     c = candidate(tmp, [])
-    edit(c, task_ids=[f"{n}@0.1.0" for n in names], **({"claims": list(claims)} if claims else {}))
+    edit(c, task_ids=[f"{n}@{official.suite_version()}" for n in names], **({"claims": list(claims)} if claims else {}))
     return c
 
 
@@ -361,11 +361,14 @@ def test_a_result_directory_name_is_one_an_artifact_may_hold():
     assert not set(evaluate.unit_name(FAST, "A", 3)) & set('":<>|*?\\/')
 
 
-def test_the_same_decoder_in_the_other_category_is_a_duplicate():
-    def files(name):
-        doc = {"decoder": "d:x", "task_ids": [f"{name}@0.2.0"]}
-        return {"d.py": b"x = 1\n", "submission.json": json.dumps(doc).encode()}
-    assert check_pr_duplicates.identity(files(T)) == check_pr_duplicates.identity(files(FAST))
+def test_the_same_decoder_is_a_duplicate_in_the_same_category_only():
+    def entry(*names):
+        doc = {"decoder": "d:x", "task_ids": [f"{n}@0.2.0" for n in names]}
+        return check_pr_duplicates.identity({"d.py": b"x = 1\n", "submission.json": json.dumps(doc).encode()})
+    (slow, on_slow), (fast, on_fast), (both, on_both) = entry(T), entry(FAST), entry(T, FAST)
+    assert slow == fast == both
+    assert not on_slow & on_fast  # a new measurement, with its own shots, record and attempts
+    assert on_slow & on_both == {f"{T}@0.2.0"} and on_fast & on_both == {f"{FAST}@0.2.0"}
 
 
 def test_the_format_check_ranks_what_the_evaluator_does(tmp_path):

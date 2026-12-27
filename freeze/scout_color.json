@@ -56,6 +56,7 @@
  "codes": {
   "37-1-7": {
    "family": "2D color code, superdense circuit",
+   "track": "color-memory",
    "rates": [0.002, 0.003, 0.004],
    "redundancy": {"X": 0, "Z": 0},
    "source": {
@@ -66,6 +67,7 @@
   },
   "61-1-9": {
    "family": "2D color code, superdense circuit",
+   "track": "color-memory",
    "rates": [0.002, 0.003, 0.004],
    "redundancy": {"X": 0, "Z": 0},
    "source": {

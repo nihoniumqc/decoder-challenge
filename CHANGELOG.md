@@ -6,28 +6,38 @@ A version is frozen by the commit that sets `frozen` in `suite/suite.json`, and 
 
 ## 0.2.0, planned
 
-Not in force. These changes apply once `version` in `suite/suite.json` is 0.2.0 or later. Results judged under an earlier version keep their verdicts.
+Not in force. These changes apply once `version` in `suite/suite.json` is 0.2.0 or later. Results judged under an earlier version keep their verdicts. [RULES.md](RULES.md) ("From v0.1 to v0.2") says what else carries over ([#218](https://github.com/unitaryfoundation/decoder-challenge/issues/218)).
 
 ### Tasks
 
-- Four more ranked tasks on the `qldpc-memory` track: `[[102,8,6]]` at p = 0.0035, `[[130,14,6]]` at 0.003, `[[90,4,9]]` at 0.004 and `[[104,30,8]]` at 0.003. The last is ranked in the 1x time category only. They are defined in `suite/next.json`, with draft budgets, caps and baselines. The four v0.1 tasks stay ranked ([#215](https://github.com/unitaryfoundation/decoder-challenge/issues/215)).
-- A ranked 2D color code task, `[[37,1,7]]` at p = 0.003, on the `qldpc-memory` track, in both time categories. It is in `suite/next.json` too, with draft budgets, caps and baselines ([#181](https://github.com/unitaryfoundation/decoder-challenge/issues/181)).
+- Four more ranked tasks on the `qldpc-memory` track: `[[102,8,6]]` at p = 0.0035, `[[130,14,6]]` at 0.003, `[[90,4,9]]` at 0.004 and `[[104,30,8]]` at 0.003. The last two are ranked in the 1x time category only. They are defined in `suite/next.json`, with their budgets, caps and tuned Relay-BP baselines. The four v0.1 tasks stay ranked, in both categories, and `suite/next.json` has their 1x budgets, caps and proposed first records too ([#240](https://github.com/unitaryfoundation/decoder-challenge/issues/240), [#215](https://github.com/unitaryfoundation/decoder-challenge/issues/215)).
+- A ranked 2D color code task, `[[37,1,7]]` at p = 0.003, on a new track, `color-memory`, in both time categories. A `general` entry on that track is tested on the smaller color code `[[19,1,5]]`, and one on that track only skips the checks on surface codes ([#278](https://github.com/unitaryfoundation/decoder-challenge/issues/278)). It is in `suite/next.json` too, with draft budgets, caps and baselines ([#181](https://github.com/unitaryfoundation/decoder-challenge/issues/181)).
 
 ### Judging
 
+- The single-fault check judges its groups of 50 sampled faults together: at least 98% over all groups of the declared tasks on a track, and at least 90% in each group, instead of 98% in each. An entry on many tasks was likely to fail one small group by chance. The out-of-suite `[[30,4,6]]` check changes in the same way, on its own four groups, and the check on every fault of `[[25,1,5]]` does not ([#289](https://github.com/unitaryfoundation/decoder-challenge/issues/289)).
 - A significant record must also hold up in both memory bases: on seeds A and B pooled, the entry may fail at most 5% more often than the leader in each basis, on the same shots. This applies against the reigning record and against the `instance_specific` leader, and to methods in the confirm stage of the baseline check. The ranking and the paired tests stay pooled ([#149](https://github.com/unitaryfoundation/decoder-challenge/issues/149)).
+
+- The determinism check also covers official shots: each task's first shard on seed A decodes a random tenth of its shots again in a fresh container, and every prediction must be the same as in the scored run. A difference makes the entry not valid, and so does a second decode that crashes or does not finish twice ([#229](https://github.com/unitaryfoundation/decoder-challenge/issues/229)).
+- A stronger baseline pinned on a task takes over the record only where a pinned baseline still holds it, never from a significant record ([#218](https://github.com/unitaryfoundation/decoder-challenge/issues/218)).
+- Early stop: if an entry fails on seed A over 10% more often than the reigning record is known to, from the record's own official results, its claim on that task ends there. The record is not decoded, and the task enters the test with p = 1. An author's first three stopped claims per task and task version use no attempt, and each later one uses one. So an author can make up to six claims instead of three, and the chance of a false record per author is at most 3.0 × 10⁻³ instead of 1.5 × 10⁻³ ([#218](https://github.com/unitaryfoundation/decoder-challenge/issues/218)).
 
 ### Time categories
 
 - A task can have two records: the most accurate decoder within 10× serial BP+LSD-0's time, as before, and the most accurate within 1×. The second is named `<track>.<code>.1x` and has its own shot budget, cap, reigning records and three attempts per author. A task can be ranked in one category only. In the 1x category, an entry's time over all its shards may be at most 1.05 times serial BP+LSD-0's, on seed A and on seeds A and B pooled, and a single shard is stopped at 1.5 times ([#159](https://github.com/unitaryfoundation/decoder-challenge/issues/159)).
+- A decoder entered in one category can be entered later in the other, as a new entry on fresh shots ([#292](https://github.com/unitaryfoundation/decoder-challenge/issues/292)).
 - Each category is a Holm–Bonferroni family of its own at family-wise α = 0.01. Results published before keep the family they were judged in ([#159](https://github.com/unitaryfoundation/decoder-challenge/issues/159)).
 
 ### Running a decoder
 
-- Public compiled packages can be added to the worker image on request, if they meet the conditions in RULES.md. Submitted native code and custom images stay out ([#150](https://github.com/unitaryfoundation/decoder-challenge/issues/150)).
+- Public compiled packages can be added to the worker image on request, if they meet the conditions in RULES.md. Submitted native code and custom images stay out ([#150](https://github.com/unitaryfoundation/decoder-challenge/issues/150)). A package's wheel may need glibc up to 2.36, which is what the image has ([#279](https://github.com/unitaryfoundation/decoder-challenge/issues/279)).
 - The worker image adds `onnxruntime` 1.28.0, for small neural decoders on the CPU, with the two packages it needs, `flatbuffers` 26.12.11 and `protobuf` 7.37.1. No package already in the image changes version ([#214](https://github.com/unitaryfoundation/decoder-challenge/issues/214)).
+- An entry that is itself the reigning record of a task it does not claim, as a baseline can be, is decoded once there, and that decode is also the reigning record's row ([#259](https://github.com/unitaryfoundation/decoder-challenge/issues/259)).
 - `/tmp` in the container holds 256 MB instead of 64 MB. It still counts towards the 4,096 MB of memory ([#295](https://github.com/unitaryfoundation/decoder-challenge/issues/295)).
-- An entry that is itself the reigning record of a task it does not claim, as a baseline can be, is decoded once there, and that decode is also the reigning record's row. No verdict reads it ([#259](https://github.com/unitaryfoundation/decoder-challenge/issues/259)).
+- Several baselines that claim nothing can run together on one set of fresh shots. Claims keep a run and shots of their own ([#259](https://github.com/unitaryfoundation/decoder-challenge/issues/259)).
+- On a task an entry does not claim, the reigning record is not decoded. No verdict reads that decode. The entry's page shows the record's rate from its own run and says that the shots differ ([#218](https://github.com/unitaryfoundation/decoder-challenge/issues/218)).
+- In the 1x time category, a baseline that neither claims the task nor holds its reigning record is decoded on 4 shards instead of 16 ([#218](https://github.com/unitaryfoundation/decoder-challenge/issues/218)).
+- A new entry must declare version 0.2 in `challenge_version` and in its task ids. An entry that already has an official result keeps its version and can be run again unchanged ([#218](https://github.com/unitaryfoundation/decoder-challenge/issues/218)).
 
 ### Single-shot times
 

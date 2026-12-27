@@ -27,12 +27,12 @@ def set_version(version):
     official.SUITE.write_text(json.dumps(s))
 
 
-def baseline(tmp, claims=()):
+def baseline(tmp, claims=(), attr="relaybp"):
     """The candidate freeze/make_baselines.py writes for the initial record of the qLDPC tasks."""
     c = candidate(tmp, list(claims), sid=BASELINE)
     d = c / "submissions" / BASELINE
     (d / "dec.py").unlink()
-    source = make_baselines.decoder_source("relaybp", 30)
+    source = make_baselines.decoder_source(attr, 30)
     (d / "decoder.py").write_text(source)
     edit(c, sid=BASELINE, baseline=True, decoder="decoder:decoder", artifact={
         "kind": "python-module", "path": "decoder.py", "sha256": official.hashlib.sha256(source.encode()).hexdigest()})
@@ -46,11 +46,20 @@ def matrix(tmp, capsys, command="leader"):
 
 
 def test_a_baseline_that_holds_the_records_is_decoded_once(tmp_path, board, capsys):  # noqa: F811
-    c = baseline(tmp_path)
     set_version("0.2.0")
+    c = baseline(tmp_path)
     plan = prepare(c, tmp_path, sid=BASELINE)
     assert plan["own_records"] == [TASK, OTHER] == plan["tasks"] and plan["shards"] == {TASK: 16, OTHER: 16}
     assert matrix(tmp_path, capsys) == []
+
+
+@pytest.mark.parametrize("attr", ["relay_nconv1", "relay_n1_g035_sf"])
+def test_so_is_a_fast_relay_bp_baseline(tmp_path, board, attr):  # noqa: F811
+    set_version("0.2.0")
+    leaders = json.loads((board / "leaders.json").read_text())
+    leaders["leaders"][f"{TASK}|initial"]["decoder"] = f"baselines:{attr}"
+    (board / "leaders.json").write_text(json.dumps(leaders))
+    assert prepare(baseline(tmp_path, attr=attr), tmp_path, sid=BASELINE)["own_records"] == [TASK]
 
 
 @pytest.mark.parametrize("version", ["0.1.0", "0.1.3"])
@@ -61,15 +70,15 @@ def test_before_0_2_the_record_is_decoded_as_before(tmp_path, board, capsys, ver
     assert matrix(tmp_path, capsys) == [(t, k) for t in (TASK, OTHER) for k in range(16)]
 
 
-def test_a_claimed_task_and_another_entrys_record_are_decoded(tmp_path, board, capsys):  # noqa: F811
+def test_the_record_is_decoded_for_a_claimed_task_only(tmp_path, board, capsys):  # noqa: F811
     set_version("0.2.0")
     leaders = json.loads((board / "leaders.json").read_text())
     leaders["leaders"][f"{OTHER}|general"] = {"id": "x", "submission": "submissions/x", "decoder": "m:d"}
     (board / "leaders.json").write_text(json.dumps(leaders))
     assert prepare(baseline(tmp_path), tmp_path, sid=BASELINE)["own_records"] == [TASK]
-    assert matrix(tmp_path, capsys) == [(OTHER, k) for k in range(16)]
+    assert matrix(tmp_path, capsys) == []  # another entry holds the other record, which nothing here reads
     assert "own_records" not in prepare(baseline(tmp_path, claims=[TASK]), tmp_path, sid=BASELINE)
-    assert len(matrix(tmp_path, capsys)) == 32
+    assert matrix(tmp_path, capsys) == [(TASK, k) for k in range(16)]
 
 
 @pytest.mark.parametrize("change", ["code", "extra module", "not a baseline"])
