@@ -6,7 +6,7 @@ A version is frozen by the commit that sets `frozen` in `suite/suite.json`, and 
 
 ## 0.2.0, planned
 
-Not in force. These changes apply once `version` in `suite/suite.json` is 0.2.0 or later. Results judged under an earlier version keep their verdicts.
+Not in force. These changes apply once `version` in `suite/suite.json` is 0.2.0 or later. Results judged under an earlier version keep their verdicts. [RULES.md](RULES.md) ("From v0.1 to v0.2") says what else carries over ([#218](https://github.com/unitaryfoundation/decoder-challenge/issues/218)).
 
 ### Tasks
 
@@ -18,6 +18,7 @@ Not in force. These changes apply once `version` in `suite/suite.json` is 0.2.0 
 - A significant record must also hold up in both memory bases: on seeds A and B pooled, the entry may fail at most 5% more often than the leader in each basis, on the same shots. This applies against the reigning record and against the `instance_specific` leader, and to methods in the confirm stage of the baseline check. The ranking and the paired tests stay pooled ([#149](https://github.com/unitaryfoundation/decoder-challenge/issues/149)).
 
 - The determinism check also covers official shots: each task's first shard on seed A decodes a random tenth of its shots again in a fresh container, and every prediction must be the same as in the scored run. A difference makes the entry not valid, and so does a second decode that crashes or does not finish twice ([#229](https://github.com/unitaryfoundation/decoder-challenge/issues/229)).
+- A stronger baseline pinned on a task takes over the record only where a pinned baseline still holds it, never from a significant record ([#218](https://github.com/unitaryfoundation/decoder-challenge/issues/218)).
 
 ### Time categories
 
