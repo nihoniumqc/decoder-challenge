@@ -106,7 +106,7 @@ Biased, SI1000 and erasure noise, held-out codes, and larger codes are not in v0
 
 ## New ranked tasks, from v0.2
 
-Not in force before v0.2 ([#215](https://github.com/unitaryfoundation/decoder-challenge/issues/215)). [`suite/next.json`](suite/next.json) defines five more tasks on the `qldpc-memory` track, and [`suite/NEXT_MANIFEST.json`](suite/NEXT_MANIFEST.json) pins their circuits and models. The circuits of the first four are read from the same commit as the v0.1 tasks', and [`suite/color_code.py`](suite/color_code.py) generates those of the color code. All have the same noise and pass the same `emlint` checks. The four v0.1 tasks stay ranked.
+Not in force before v0.2 ([#215](https://github.com/unitaryfoundation/decoder-challenge/issues/215)). [`suite/next.json`](suite/next.json) defines five more tasks on the `qldpc-memory` track, and [`suite/NEXT_MANIFEST.json`](suite/NEXT_MANIFEST.json) pins their circuits and models. The circuits of the first four are read from the same commit as the v0.1 tasks', and [`suite/color_code.py`](suite/color_code.py) generates those of the color code. All have the same noise and pass the same `emlint` checks. The four v0.1 tasks stay ranked, in both time categories: `suite/next.json` also has their 1x budgets and proposed first records ([#240](https://github.com/unitaryfoundation/decoder-challenge/issues/240)).
 
 | Task | Code | p | Rounds | Detectors | Observables | Mechanisms (X / Z) | Time categories |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
