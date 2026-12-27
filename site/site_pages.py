@@ -609,7 +609,8 @@ def home_page(board):
                  "<p class=note>Pass rates on the [[25,1,5]] model of the single-fault gate in both groups "
                  "(faults that flip no observable, and faults that flip one or more), in both memory bases. "
                  f"Every pinned baseline must clear {_pct(board['suite'].get('known_answer_bar', 0.98))} "
-                 "in both groups, on this model and on 50 faults per group of each qLDPC task it declares. An entry's "
+                 "in both groups, on this model and on 50 faults per group of each qLDPC task it declares. From suite version "
+                 "0.2 the tasks' groups are pooled, with at least 90% in each. An entry's "
                  "page shows its rates on the tasks, unless its result is older than that check.</p>")
         P.append(board_table([("Baseline", "Baseline", ""), ("X no-flip", "X no-flip", "num"),
                               ("X flip", "X flip", "num"), ("Z no-flip", "Z no-flip", "num"),
@@ -705,6 +706,9 @@ def _check_detail(name, v):
         if isinstance(gate, dict):
             own = _fault_rates(gate) or esc(str(gate.get("reason") or "no result"))
             text += f"<br>{esc(task)}: {'passed' if gate.get('passed') else 'failed'}: {own}"
+    for track, p in sorted((v.get("pooled") if isinstance(v.get("pooled"), dict) else {}).items()):
+        text += (f"<br>{esc(track)}, all sampled faults together: {'passed' if p.get('passed') else 'failed'}: "
+                 f"{_pct(p['correct'] / p['faults'])} ({p['correct']:,} of {p['faults']:,})")
     return text
 
 
@@ -1019,7 +1023,8 @@ def rules_page(board):
                "and the evaluator in <code>evaluator/</code> are binding.", board["status"], "")
     P.append("<main class=wrap id=main tabindex=-1>")
     P.append("<h2>Valid</h2><p>The decoder gets at least 98% of single faults right in each of two "
-             "groups (faults that flip no observable, and faults that flip one), in both bases. It returns correctly "
+             "groups (faults that flip no observable, and faults that flip one), in both bases. From suite version 0.2, the "
+             "groups sampled from the declared tasks need 98% together and 90% each. It returns correctly "
              "shaped output, including on an empty syndrome, and passes the smoke check. It is deterministic and "
              "consistent under shot permutation. It finishes every shot within the task's cap, and its LFR is below "
              "the all-zeros decoder's on the same shots. A <code>general</code> entry is tested on the "

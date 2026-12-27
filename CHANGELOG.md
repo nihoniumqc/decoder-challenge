@@ -15,6 +15,7 @@ Not in force. These changes apply once `version` in `suite/suite.json` is 0.2.0 
 
 ### Judging
 
+- The single-fault check judges its groups of 50 sampled faults together: at least 98% over all groups of the declared tasks on a track, and at least 90% in each group, instead of 98% in each. An entry on many tasks was likely to fail one small group by chance. The out-of-suite `[[30,4,6]]` check changes in the same way, on its own four groups, and the check on every fault of `[[25,1,5]]` does not ([#289](https://github.com/unitaryfoundation/decoder-challenge/issues/289)).
 - A significant record must also hold up in both memory bases: on seeds A and B pooled, the entry may fail at most 5% more often than the leader in each basis, on the same shots. This applies against the reigning record and against the `instance_specific` leader, and to methods in the confirm stage of the baseline check. The ranking and the paired tests stay pooled ([#149](https://github.com/unitaryfoundation/decoder-challenge/issues/149)).
 
 - The determinism check also covers official shots: each task's first shard on seed A decodes a random tenth of its shots again in a fresh container, and every prediction must be the same as in the scored run. A difference makes the entry not valid, and so does a second decode that crashes or does not finish twice ([#229](https://github.com/unitaryfoundation/decoder-challenge/issues/229)).

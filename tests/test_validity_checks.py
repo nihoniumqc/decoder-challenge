@@ -151,6 +151,77 @@ def test_a_submission_without_declared_tasks_is_refused(tmp_path):
                        "--image", sandbox.UNSANDBOXED, "--out", str(tmp_path)])
 
 
+# ---------------------------------------------------------------- from suite version 0.2: sampled groups pooled
+
+def sampled_checks(monkeypatch, version, misses, tasks=QLDPC, regime="instance_specific"):
+    """known_answer_check for a decoder that misses `misses[task, basis, group]` of the sampled faults."""
+    monkeypatch.setattr(evaluate, "suite", lambda: {**SUITE, "version": version})
+
+    class Run:
+        def run(self, submission, decoder, models, dets, cap):
+            preds = {}
+            for b, text in models.items():
+                tid = next(t for t in MANIFEST if t.split("-")[-2] == b and evaluate.model_text(t) == text)
+                _, o = known_answer.single_fault_shots(stim.DetectorErrorModel(text))
+                if len(o) != len(dets[b]) - 1:
+                    o = o[known_answer.sample_faults(o, 50, 1)]
+                pred, task = o.copy(), tid.rsplit("-", 2)[0]
+                for group, mask in (("no_flip", ~o.any(axis=1)), ("flip", o.any(axis=1))):
+                    pred[np.flatnonzero(mask)[:misses.get((task, b, group), 0)], 0] ^= True
+                preds[b] = np.vstack([np.zeros((1, o.shape[1]), bool), pred])
+            return {"preds": preds, "wall_seconds": 1.0, "error": None}
+    args = type("A", (), {"regime": regime, "check_seed": 1, "submission": None, "decoder": None})
+    return evaluate.known_answer_check(Run(), evaluate.suite(), args, list(tasks))
+
+
+GROUPS = [(t, b, g) for t in QLDPC for b in "xz" for g in ("no_flip", "flip")]
+
+
+@pytest.mark.parametrize("version, misses, passed", [
+    ("0.1.0", dict.fromkeys(GROUPS, 1), True), ("0.1.0", {GROUPS[0]: 2}, False),
+    ("0.2.0", dict.fromkeys(GROUPS, 1), True), ("0.2.0", {GROUPS[0]: 5}, True), ("0.2.0", {GROUPS[0]: 6}, False),
+    ("0.2.0", dict.fromkeys(GROUPS[:4], 3), True), ("0.2.0", {**dict.fromkeys(GROUPS[:4], 3), GROUPS[4]: 1}, False)])
+def test_from_0_2_the_sampled_groups_are_judged_together(monkeypatch, version, misses, passed):
+    gate = sampled_checks(monkeypatch, version, misses)
+    assert gate["passed"] is passed
+    assert ("pooled" in gate) is (version == "0.2.0") is ("single_faults" in gate["tasks"][QLDPC[0]])
+    if version == "0.2.0":  # 12 groups of 50, so 12 misses in all
+        n = 600 - sum(misses.values())
+        assert gate["pooled"] == {"qldpc-memory": {"correct": n, "faults": 600, "passed": n >= 588}}
+    assert bool(gate.get("reason")) is not passed
+
+
+def test_from_0_2_no_track_makes_up_for_another_and_one_answer_for_all_still_fails(monkeypatch):
+    # Six misses are 97% of the surface task's 200 faults, and under 98% of the 800 faults of both tracks.
+    gate = sampled_checks(monkeypatch, "0.2.0", {(SURFACE, b, "flip"): 3 for b in "xz"}, [*QLDPC, SURFACE])
+    assert not gate["passed"] and gate["pooled"]["qldpc-memory"]["passed"] and "surface-memory" in gate["reason"]
+    gate = sampled_checks(monkeypatch, "0.2.0", {(t, b, "flip"): 50 for t in QLDPC for b in "xz"})
+    assert not gate["passed"] and not any(g["passed"] for g in gate["tasks"].values())
+
+
+def test_from_0_2_the_check_on_every_fault_keeps_its_bar(monkeypatch):
+    known = SUITE["known_answer_tasks"][0].rsplit("-", 2)[0]
+    gate = sampled_checks(monkeypatch, "0.2.0", {(known, "x", "flip"): 100}, regime="general")
+    assert not gate["bases"]["x"]["passed"] and not gate["passed"] and gate["pooled"]["qldpc-memory"]["passed"]
+    assert "single_faults" not in gate
+
+
+@pytest.mark.parametrize("correct, passed", [(196, True), (195, False)])
+def test_from_0_2_the_out_of_suite_code_needs_the_bar_on_its_own(tmp_path, monkeypatch, correct, passed):
+    real, s = evaluate.single_fault_gate, {**SUITE, "version": "0.2.0"}
+    monkeypatch.setattr(evaluate, "suite", lambda: s)
+
+    def gate(run, args, tids, *a):
+        g = real(run, args, tids, *a)
+        if tids == SUITE["out_of_suite_tasks"]:
+            assert g["passed"] and g["single_faults"]["faults"] == 200
+            g["single_faults"]["correct"] = correct
+        return g
+    monkeypatch.setattr(evaluate, "single_fault_gate", gate)
+    code, rec = checks(tmp_path, QLDPC[:1], "general")
+    assert rec["checks"]["out_of_suite_qldpc"]["passed"] is passed and code == (0 if passed else 1)
+
+
 def test_the_out_of_suite_model_is_undecomposed_and_in_no_task():
     tids = SUITE["out_of_suite_tasks"]
     assert {t["id"] for t in SUITE["tasks"] if t["role"] == "out_of_suite"} == set(tids)
