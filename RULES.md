@@ -28,7 +28,7 @@ The decoder runs in one pinned image, built from [`container/`](container/). The
 
 **Compiled packages.** Submitted native code and custom images stay out in v0.2 too. From v0.2, a method that needs compiled code can use a public package added to the shared image, as `relay-bp` was. Anyone can ask for one with the [package request form](https://github.com/unitaryfoundation/decoder-challenge/issues/new?template=5-package-request.yml), before or after v0.2 starts. An entry that uses one runs under the same CPU, time cap and ranking as every other. A package needs:
 
-- a public release on PyPI, with a wheel for the image's Python and platform (CPython 3.12, x86-64 Linux, glibc 2.28 or older), so that it can be hash-locked with everything it depends on. The image never builds a package from source;
+- a public release on PyPI, with a wheel for the image's Python and platform (CPython 3.12, x86-64 Linux, glibc 2.36 or older), so that it can be hash-locked with everything it depends on. The image never builds a package from source;
 - a licence that allows this use: running it in official runs and redistributing it in the public image;
 - public, readable source for that exact release;
 - to run on one CPU, with no GPU and no network;
