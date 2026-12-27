@@ -46,8 +46,8 @@ def matrix(tmp, capsys, command="leader"):
 
 
 def test_a_baseline_that_holds_the_records_is_decoded_once(tmp_path, board, capsys):  # noqa: F811
-    c = baseline(tmp_path)
     set_version("0.2.0")
+    c = baseline(tmp_path)
     plan = prepare(c, tmp_path, sid=BASELINE)
     assert plan["own_records"] == [TASK, OTHER] == plan["tasks"] and plan["shards"] == {TASK: 16, OTHER: 16}
     assert matrix(tmp_path, capsys) == []

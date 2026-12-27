@@ -18,6 +18,7 @@ sys.path.insert(0, str(ROOT / "runner"))
 import evaluate  # noqa: E402
 import held_out  # noqa: E402
 import official  # noqa: E402
+from test_official import redeclare  # noqa: E402
 
 # By path and under its own name: tests/test_site.py imports site/build.py as `build` in the same process.
 _spec = importlib.util.spec_from_file_location("suite_build", ROOT / "suite" / "build.py")
@@ -127,6 +128,7 @@ def board(tmp_path, monkeypatch):
         doc.update(submission_id="my-decoder", authors=["@alice"], training_regime=regime)
         doc.pop("baseline")
         (cand / "submission.json").write_text(json.dumps(doc, indent=1, ensure_ascii=False) + "\n")
+        redeclare(cand, version)
         out = tmp_path / "plan.json"
         official.main(["prepare", "--candidate", str(cand.parent.parent), "--id", "my-decoder", "--commit", "ab" * 20,
                        "--out", str(out)])

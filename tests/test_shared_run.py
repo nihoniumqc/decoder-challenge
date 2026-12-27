@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 
 import check_result_bindings as bindings
-from test_official import SHA, board, candidate, edit, official  # noqa: F401
+from test_official import SHA, board, candidate, edit, official, redeclare  # noqa: F401
 from test_official_workflow import WF, needs_jq, run_block
 from test_own_record import make_baselines, set_version
 from test_site import build
@@ -29,10 +29,12 @@ COMMIT = "c" * 40
 
 
 def extract(tmp, sids):
-    """The candidates, with the record holders' decoder.py as freeze/make_baselines.py writes it today."""
+    """The candidates, with the record holders' decoder.py as freeze/make_baselines.py writes it today,
+    declaring the suite version in force."""
     for sid in sids:
         d = tmp / "candidate" / "submissions" / sid
         shutil.copytree(ROOT / "submissions" / sid, d, dirs_exist_ok=True)
+        redeclare(d, official.suite_version())
         if sid in HOLDERS:
             source = make_baselines.decoder_source(HOLDERS[sid], 30)
             (d / "decoder.py").write_text(source)
