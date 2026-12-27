@@ -13,7 +13,7 @@ import math
 
 from site_charts import running_best_svg, time_svg
 from site_data import (CODE_TEXT, REGIMES, TRACK_TITLES, TRACKS, categories, claimed_no_record, draft_baseline,
-                       evidence_level, has_categories, record_apart, shared_record, in_regime, is_draft, is_record, is_valid, known_answer_gate, leader, leader_name, method_name,
+                       evidence_level, has_categories, record_apart, shared_record, stopped_early, in_regime, is_draft, is_record, is_valid, known_answer_gate, leader, leader_name, method_name,
                        replaces_instance_specific, siblings, table_rows, task_budget, task_result, time_multiple, valid_rows)
 from site_exports import bibtex, dataset_json
 from site_limits import DISCORDANCE, POWER, leader_rate, limits
@@ -134,6 +134,8 @@ def chips(e, task):
                    f"<span class=adv>{n} attempt{'s' if n != 1 else ''}</span>")
     elif is_valid(e, task):
         out.append("<span class='lvl valid'>valid</span>")
+        if stopped_early(e["envelope"], task):
+            out.append("<span class=note>claim stopped early</span>")
         if says_unclaimed(e, task):
             out.append("<span class=note>no record claimed</span>")
     else:
@@ -926,9 +928,9 @@ def basis_facts(v):
             f"both bases (at most {pb['margin']:.0%} worse than the leader in each)</dd>")
 
 
-def record_row(r, shared, apart, rel=""):
+def record_row(r, shared, apart, stop=None, rel=""):
     """The fact-list row of the reigning record next to an entry's own rate. shared: site_data.shared_record; apart:
-    site_data.record_apart, for a run that did not decode the record."""
+    site_data.record_apart, for a run that did not decode the record; stop: site_data.stopped_early."""
     if shared:
         own = (f"; decoded once for the baselines of this run, in the result of <code>{esc(shared[0])}</code>"
                + ("" if shared[1] else ", which is not on the board"))
@@ -936,10 +938,11 @@ def record_row(r, shared, apart, rel=""):
     if apart:
         rid, po = apart
         name = f"<a href='{entry_href(rid, rel)}'>{esc(rid)}</a>" if po else f"<code>{esc(rid)}</code>"
-        rate = (f"{_counts(po)}, from {name}'s own official run. The two rates come from different shots, so they are "
+        runs = "runs, fixed before this one" if stop else "run"
+        rate = (f"{_counts(po)}, from {name}'s own official {runs}. The two rates come from different shots, so they are "
                 "not a paired comparison" if po else f"{name}, which has no other official result on the board")
-        return (f"<dt>Reigning record, other shots</dt><dd>{rate}. This run did not decode the record, because the entry "
-                "claims none on this task</dd>")
+        why = "the claim stopped early" if stop else "the entry claims none on this task"
+        return f"<dt>Reigning record, other shots</dt><dd>{rate}. This run did not decode the record, because {why}</dd>"
     ld = r.get("leader") or {}
     own = ("; this entry held the record when the run started, and one decode gives both rows"
            if ld.get("same_decode_as") == "claimant" else "")
@@ -962,7 +965,7 @@ def result_facts(env, task, r, shared=None, apart=None, rel=""):
     F = ["<dl class=facts>",
          f"<dt>Block LFR</dt><dd>{lfr_pct(po['lfr'])} ({po['failures']:,} / {po['shots']:,}; 95% {interval(po)})</dd>",
          f"<dt>Per basis</dt><dd>{per_basis(r).replace('<br>', ' &middot; ')}</dd>",
-         record_row(r, shared, apart, rel),
+         record_row(r, shared, apart, stopped_early(env, task), rel),
          f"<dt>Wall-clock</dt><dd>{wall}, measured by the evaluator"
          + (f"; {times(mult)} serial BP+LSD-0 in the same job" if mult is not None else "") + "</dd>",
          time_facts(r, v),
@@ -974,7 +977,7 @@ def result_facts(env, task, r, shared=None, apart=None, rel=""):
          + (f" (95% {rate(er_ci[0])} &ndash; {rate(er_ci[1])})" if er_ci[1] is not None else "")
          + ", derived, never ranked</dd>",
          f"<dt>Q</dt><dd>{q_cell(d.get('memory_quop_proxy')).replace('<br>', ' ')}, derived, never ranked</dd>"]
-    if a.get("claimed"):
+    if a.get("claimed") and not a.get("stopped_early"):
         F.append("<dt>Seed A, paired</dt><dd>"
                  + (f"{a['wins']:,} wins, {a['losses']:,} losses; " if "wins" in a else "")
                  + (f"p = {a['p']:.2e}" if isinstance(a.get("p"), (int, float)) else "p = -")
@@ -1033,7 +1036,9 @@ def rules_page(board):
              "attempts per task and task version. A <code>general</code> record also replaces the "
              "<code>instance_specific</code> leader if it passes the same rule against that leader on the same "
              "shots. From suite version 0.2, a record must also hold up in each memory basis: on seeds A and B "
-             "pooled, it may fail at most 5% more often than the leader in either.</p>")
+             "pooled, it may fail at most 5% more often than the leader in either. From the same version, a claim stops "
+             "early if the entry fails on seed A over 10% more often than the record is known to. An author's first three "
+             "stopped claims per task and task version use no attempt, and each later one uses one.</p>")
     P.append("<h2>Time categories, from suite version 0.2</h2><p>A task then has two records: the most accurate decoder "
              "within 10 times serial BP+LSD-0's time, as today, and the most accurate one within that time itself. An "
              "entry claims each by name, and each has its own shots, attempts and test family. In the 1x category, the "
@@ -1094,6 +1099,8 @@ def attempts_page(board):
             label = " <span class='lvl draft'>draft</span>" if a.get("label") == "draft" else ""
             if not a.get("uses_attempt", True):
                 label += " <span class=note>rerun after the freeze, uses no attempt</span>"
+            if a.get("stopped_early"):
+                label += f" <span class=note>stopped early: {task_links(a['stopped_early'])}</span>"
             rows.append([name + label, esc(a.get("task_version") or "-"),
                          authors_compact([str(x) for x in a.get("authors") or []]), task_links(a.get("claims")),
                          esc(regime_label(str(a.get("training_regime", "")))), task_links(a.get("significant_records")),
@@ -1102,6 +1109,9 @@ def attempts_page(board):
                               ("Claimed", "Claimed", ""), ("Regime", "Regime", ""),
                               ("Significant records", "Significant records", ""), ("Run", "Run", "")], rows,
                              "Attempt ledger"))
+        if any(a.get("stopped_early") for a in board["attempts"]):
+            P.append("<p>An author's first three claims that stopped early, per task and task version, use no attempt. "
+                     "Each later one uses one.</p>")
     P.append(_close())
     return "\n".join(P)
 
@@ -1167,7 +1177,9 @@ FAQ = [
      "Each author has at most three official significant-record attempts per task and task version, shared "
      "across both regimes, failed attempts included. Every attempt and its outcome is in the public "
      "<a href='attempts.html'>attempt ledger</a>. An entry that claims no record is listed without using an "
-     "attempt."),
+     "attempt. From v0.2, a claim stops early if the entry fails over 10% more often on its first shots than the "
+     "reigning record is known to. Your first three stopped claims per task and task version use no attempt, and each "
+     "later one uses one."),
     ("Can an AI agent help?",
      "Yes. Name the model in <code>provenance.agent_model</code> and the tool in "
      "<code>provenance.agent_harness</code>, never as an author; the authors are the people responsible. "

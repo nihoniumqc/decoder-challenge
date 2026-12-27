@@ -30,7 +30,7 @@ def job(name):
 
 JOBS = re.findall(r"^  ([a-z][a-z0-9-]*):\n    (?:runs-on|needs|if):", WF.split("\njobs:\n", 1)[1], re.M)
 # The jobs that run only when an earlier job's matrix plans them, with that job.
-PLANNER = {"leader-a": "prepare", "held-out": "prepare", "reported": "prepare", "rerun-a": "dnf-a", "is-a": "plan-is-a", "stage-b": "decide-a", "rerun-b": "dnf-b", "is-b": "plan-is-b"}
+PLANNER = {"leader-a": "prepare", "early-stop-a": "prepare", "held-out": "prepare", "reported": "prepare", "rerun-a": "dnf-a", "is-a": "plan-is-a", "stage-b": "decide-a", "rerun-b": "dnf-b", "is-b": "plan-is-b"}
 B_JOBS = {"stage-b", "leader-b", "dnf-b", "rerun-b", "plan-is-b", "is-b"}
 
 
@@ -66,7 +66,7 @@ def job_runs(name, results, outputs, cancelled=False, shared=""):
         include = json.loads(matrix)["include"]  # an empty output is an error here, as fromJSON('') is
         return include[0] if include else None
 
-    code = re.sub(r"fromJSON\(needs\.([a-z-]+)\.outputs\.(\w+)\)\.include\[0\]", r"first(output('\1', '\2'))", expr)
+    code = re.sub(r"fromJSON\(([^()]+)\)\.include\[0\]", r"first(\1)", expr)
     code = re.sub(r"needs\.([a-z-]+)\.outputs\.(\w+)", r"output('\1', '\2')", code)
     code = re.sub(r"needs\.([a-z-]+)\.result", r"results['\1']", code)
     code = code.replace("inputs.shared", "shared").replace("&&", " and ").replace("||", " or ").replace("null", "None")
@@ -85,10 +85,18 @@ def simulate(planned=(), checks_pass=True, forced=None, shared=""):
         results[name] = (forced or {}).get(name, "success") if runs else "skipped"
         if results[name] != "success":
             continue
+        if name == "early-stop-a":
+            outputs[name, "matrix"] = json.dumps({"include": [{"task": "t", "shard": 0}] if "leader-a" in planned else []})
         if name == "checks":
             outputs[name, "passed"] = str(checks_pass).lower()
         for target, planner in PLANNER.items():
-            if planner == name:
+            if target == "early-stop-a" and name == "prepare":
+                # It is planned for a claim, so there is a reigning record to decode. Its own matrix says whether any
+                # claim goes on, which here is whether leader-a is planned.
+                outputs[name, "early_stop"] = str(target in planned).lower()
+                if target in planned:
+                    outputs[name, "leader"] = json.dumps({"include": [{"task": "t", "shard": 0}]})
+            elif planner == name:
                 outputs[name, {"leader-a": "leader", "held-out": "held_out", "reported": "reported"}.get(target, "matrix")] = json.dumps({"include": [{"task": "t", "shard": 0}] if target in planned else []})
     return results
 
@@ -98,7 +106,7 @@ PLANS = [{j for k, j in enumerate(PLANNER) if n >> k & 1} for n in range(2 ** le
 
 def expected_jobs(planned):
     out = {"prepare", "checks", "stage-a", "dnf-a", "plan-is-a", "decide-a", "final", "publish"}
-    out |= planned & {"leader-a", "held-out", "reported", "rerun-a", "is-a"}
+    out |= planned & {"leader-a", "early-stop-a", "held-out", "reported", "rerun-a", "is-a"}
     if "stage-b" in planned:
         out |= {"stage-b", "leader-b", "dnf-b", "plan-is-b"} | planned & {"rerun-b", "is-b"}
     return out
@@ -274,7 +282,7 @@ def test_missing_checks_json_fails_the_checks_job():
 def test_every_matrix_leaves_runners_for_other_repositories():
     # The organization's repositories share 60 hosted runners, and GitHub caps one matrix at a time, not a run (#258).
     matrices = [name for name in JOBS if "\n    strategy:\n" in job(name)]
-    assert set(matrices) == set(PLANNER) | {"stage-a", "leader-b"}
+    assert set(matrices) == (set(PLANNER) - {"early-stop-a"}) | {"stage-a", "leader-b"}
     for name in matrices:
         assert re.findall(r"^      max-parallel: (\d+)$", job(name), re.M) == ["20"], name
     assert "at most 20 at once" in (ROOT / "RULES.md").read_text()
@@ -818,7 +826,7 @@ def run_block(text, marker):
 def test_dnf_a_and_dnf_b_wait_for_the_leader_and_read_the_plan():
     for st, ST in (("a", "A"), ("b", "B")):
         body = job(f"dnf-{st}")
-        assert f"needs: [prepare, stage-{st}, leader-{st}]" in body and "name: ${{ env.MINE }}candidate" in body
+        assert f"needs: [prepare, stage-{st}, {'early-stop-a, ' if st == 'a' else ''}leader-{st}]" in body and "name: ${{ env.MINE }}candidate" in body
         assert f"dnf --results results --stage {ST} --plan candidate/plan.json" in body
 
 

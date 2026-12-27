@@ -18,6 +18,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "evaluator"))
 import categories  # noqa: E402
+import early_stop  # noqa: E402
 
 REGIMES = ("general", "instance_specific")
 TRACKS = {
@@ -157,23 +158,23 @@ def attempts_used(attempts, sid, authors, task, version=None):
     RULES.md: each author has at most three attempts per task and task
     version, shared across both regimes. Handles compare case-insensitively.
     A row with ``uses_attempt`` false is the rerun of an entry merged before
-    the freeze, which counts as no attempt.
+    the freeze, which counts as no attempt. Neither do an author's first three
+    claims that stopped early (``stopped_early``, from suite version 0.2).
+    official.py prepare counts with the same function.
     For a multi-author entry, returns the highest attempt count among its
     authors (the count checked by the cap).
     """
     mine = _handles(authors)
     if not mine:
         return 0
-    counts = {h: 0 for h in mine}
+    upto = []
     for a in attempts:
         if ((a.get("task_versions") or {}).get(task) or a.get("task_version")) != version:
             continue
-        if task in (a.get("claims") or []) and a.get("uses_attempt", True):
-            for h in mine & _handles(a.get("authors")):
-                counts[h] += 1
+        upto.append(a)
         if a.get("submission_id") == sid:
             break
-    return max(counts.values(), default=0)
+    return max(early_stop.attempts_used(upto, h, task, version) for h in mine)
 
 
 # The per-task fields of an envelope that a fresh-seed-pair run of the attempt gives anew.
@@ -309,13 +310,23 @@ def shared_record(board, env, task):
     return where["result"], row
 
 
+def stopped_early(env, task):
+    """What a claim that stopped early was stopped on (evaluator/early_stop.py), or None."""
+    return ((env.get("stage_a") or {}).get(task) or {}).get("stopped_early")
+
+
 def record_apart(board, entry, task):
     """(id, pooled counts) of the reigning record of a task the entry did not claim, from the record's own official
-    run, when the entry's run did not decode it (from suite version 0.2). The counts are None while the board has no
+    run, when the entry's run did not decode it (from suite version 0.2). For a claim that stopped early they are the
+    known rate it was stopped against, as the envelope pins it. The counts are None while the board has no
     valid official result of it. None when the run decoded the record."""
     rid = (task_result(entry, task) or {}).get("leader_not_decoded")
     if not rid:
         return None
+    stop = stopped_early(entry["envelope"], task)
+    if stop:
+        known = stop["known"]
+        return rid, dict(known, lfr=known["failures"] / known["shots"])
     other = board["entries"].get(rid)
     if not other or other is entry or is_draft(other, task) or not is_valid(other, task):
         return rid, None
