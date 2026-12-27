@@ -7,8 +7,8 @@ run-name: official baselines ${{ inputs.entries }}
 # of each baseline, as for any entry, and this workflow adds what they share:
 #
 #   plan      pins main's commit and every baseline's, extracts the submissions and refuses any that is not a
-#             baseline or claims a task, before a shot is drawn. Each reigning record is decoded once in the
-#             run: by the baseline that holds it, or else for the first baseline on the task
+#             baseline or claims a task, before a shot is drawn. A reigning record is decoded only
+#             if the baseline that holds it takes part, as that baseline's own decode
 #   shots     draws fresh seeds and samples every shard of every task. The arrays go into an artifact, as
 #             in any official run. The seeds go into this job's output alone, never into an artifact or a log
 #   decode    official.yml up to decide-a, one baseline after another, so at most 20 of the run's shards decode at once,

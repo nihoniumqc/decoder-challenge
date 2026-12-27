@@ -13,7 +13,7 @@ import math
 
 from site_charts import running_best_svg, time_svg
 from site_data import (CODE_TEXT, REGIMES, TRACK_TITLES, TRACKS, categories, claimed_no_record, draft_baseline,
-                       evidence_level, has_categories, shared_record, in_regime, is_draft, is_record, is_valid, known_answer_gate, leader, leader_name, method_name,
+                       evidence_level, has_categories, record_apart, shared_record, in_regime, is_draft, is_record, is_valid, known_answer_gate, leader, leader_name, method_name,
                        replaces_instance_specific, siblings, table_rows, task_budget, task_result, time_multiple, valid_rows)
 from site_exports import bibtex, dataset_json
 from site_limits import DISCORDANCE, POWER, leader_rate, limits
@@ -200,6 +200,10 @@ UNCLAIMED = (" An entry marked &ldquo;no record claimed&rdquo; was not put to th
              "record.")
 
 
+APART = (" In runs from v0.2, the reigning record is not decoded on such an entry's shots, so the two rates come from "
+         "different shots.")
+
+
 def says_unclaimed(e, task):
     """Whether the board marks a valid entry as having claimed no record. Pinned baselines never claim one."""
     return not e.get("baseline") and not is_record(e, task) and claimed_no_record(e, task)
@@ -262,7 +266,9 @@ def regime_tables(board, task, rel=""):
         P.append(leader_line(board, task, regime, rel))
         if records or unranked:
             rows = [[entry_row(e, r, task, rel) for e, r in group] for group in (records, unranked)]
-            divider = UNRANKED + (UNCLAIMED if any(says_unclaimed(e, task) for e, _ in unranked) else "")
+            unclaimed = [e for e, _ in unranked if says_unclaimed(e, task)]
+            divider = (UNRANKED + (UNCLAIMED if unclaimed else "")
+                       + (APART if any(record_apart(board, e, task) for e in unclaimed) else ""))
             P.append(board_table(BOARD_COLS, rows[0] + ([divider] if unranked else []) + rows[1],
                                  f"{regime_label(regime).capitalize()} entries"))
         else:
@@ -472,7 +478,9 @@ def draft_figures(board, name, card=True):
     shards = board["suite"].get("shards", 1)
     rows.append(f"<dt>Shots per basis</dt><dd>{'pinned at freeze' if not shots else f'{shots:,}{chip}'}</dd>")
     if shards > 1:
-        rows.append(f"<dt>Shards</dt><dd>{shards} of those shots on a claimed task, one otherwise</dd>")
+        few = categories.baseline_shards(board["suite"], name)
+        rows.append(f"<dt>Shards</dt><dd>{shards} of those shots on a claimed task, one otherwise"
+                    + (f"; {few} for a baseline that does not hold the record" if few < shards else "") + "</dd>")
     rows += detection_rows(board, name, chip, card)
     rows.append(f"<dt>Time cap</dt><dd>{'pinned at freeze' if not cap else f'{cap_text(cap)}{chip}'}"
                 + ("" if card else f" (nominal; each official job calibrates {categories.multiplier(name):g}&times; "
@@ -813,7 +821,7 @@ def entry_page(board, sid):
             P.append(f"<p>DNF: {esc(cl.get('error') or 'no result')}</p>"
                      "<dl class=facts>" + "".join(runner_facts(r)) + "</dl>")
             continue
-        P.append(result_facts(env, task, r, shared_record(board, env, task)))
+        P.append(result_facts(env, task, r, shared_record(board, env, task), record_apart(board, e, task), rel))
     P.append(held_out_section(env.get("held_out")))
     P.append(reported_section(env.get("reported")))
     dec = e.get("declared") or {}
@@ -918,17 +926,30 @@ def basis_facts(v):
             f"both bases (at most {pb['margin']:.0%} worse than the leader in each)</dd>")
 
 
-def result_facts(env, task, r, shared=None):
+def record_row(r, shared, apart, rel=""):
+    """The fact-list row of the reigning record next to an entry's own rate. shared: site_data.shared_record; apart:
+    site_data.record_apart, for a run that did not decode the record."""
+    if shared:
+        own = (f"; decoded once for the baselines of this run, in the result of <code>{esc(shared[0])}</code>"
+               + ("" if shared[1] else ", which is not on the board"))
+        return f"<dt>Reigning record, same shots</dt><dd>{_counts((shared[1] or {}).get('pooled'))}{own}</dd>"
+    if apart:
+        rid, po = apart
+        name = f"<a href='{entry_href(rid, rel)}'>{esc(rid)}</a>" if po else f"<code>{esc(rid)}</code>"
+        rate = (f"{_counts(po)}, from {name}'s own official run. The two rates come from different shots, so they are "
+                "not a paired comparison" if po else f"{name}, which has no other official result on the board")
+        return (f"<dt>Reigning record, other shots</dt><dd>{rate}. This run did not decode the record, because the entry "
+                "claims none on this task</dd>")
+    ld = r.get("leader") or {}
+    own = ("; this entry held the record when the run started, and one decode gives both rows"
+           if ld.get("same_decode_as") == "claimant" else "")
+    return f"<dt>Reigning record, same shots</dt><dd>{_counts(ld.get('pooled'))}{own}</dd>"
+
+
+def result_facts(env, task, r, shared=None, apart=None, rel=""):
     """The fact list of one task result: measured, derived, seed A, seed B and the verdict."""
     cl = r["claimant"]
     po = cl["pooled"]
-    ld = (r.get("leader") or {}).get("pooled") or {}
-    own = ("; this entry held the record when the run started, and one decode gives both rows"
-           if (r.get("leader") or {}).get("same_decode_as") == "claimant" else "")
-    if shared:
-        ld = (shared[1] or {}).get("pooled") or {}
-        own = (f"; decoded once for the baselines of this run, in the result of <code>{esc(shared[0])}</code>"
-               + ("" if shared[1] else ", which is not on the board"))
     d = r.get("derived") or {}
     a = (env.get("stage_a") or {}).get(task) or {}
     v = (env.get("verdicts") or {}).get(task) or {}
@@ -941,7 +962,7 @@ def result_facts(env, task, r, shared=None):
     F = ["<dl class=facts>",
          f"<dt>Block LFR</dt><dd>{lfr_pct(po['lfr'])} ({po['failures']:,} / {po['shots']:,}; 95% {interval(po)})</dd>",
          f"<dt>Per basis</dt><dd>{per_basis(r).replace('<br>', ' &middot; ')}</dd>",
-         f"<dt>Reigning record, same shots</dt><dd>{_counts(ld)}{own}</dd>",
+         record_row(r, shared, apart, rel),
          f"<dt>Wall-clock</dt><dd>{wall}, measured by the evaluator"
          + (f"; {times(mult)} serial BP+LSD-0 in the same job" if mult is not None else "") + "</dd>",
          time_facts(r, v),

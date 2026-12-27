@@ -79,7 +79,7 @@ The shot count there is only an example. For each task that is ranked in the 1x 
 - **First record.** Add `<track>.<code>.1x|initial` to `board/leaders.json`: the best pinned baseline that keeps to the 1x limit. `evaluator/official.py prepare` refuses to start a run on a task with no budget, cap or initial record.
 - **One category only.** To rank a task in the 1x category alone, put `"time_categories": ["1x"]` on both of its entries under `tasks`.
 
-GitHub starts at most 256 jobs from one matrix, and a baseline takes 16 shards of every task it names. So a baseline can name at most 16 tasks in one entry, counting a task once per category, and `prepare` refuses more. Split such a baseline by task, with both categories of a task in the same entry: the duplicate check refuses the same decoder twice on one task, whatever the category.
+GitHub starts at most 256 jobs from one matrix, and a baseline takes 16 shards of every task it names in the 10x category. In the 1x category it takes 4, or 16 where it holds the reigning record (`baseline_shards` in `evaluator/categories.py`). `prepare` refuses an entry that needs more than 256. Split such a baseline by task, with both categories of a task in the same entry: the duplicate check refuses the same decoder twice on one task, whatever the category.
 
 A frozen task is never edited. A later change becomes a new task version, which resets the attempt counts on that task alone ([`RULES.md`](RULES.md), "Significant records").
 
@@ -144,9 +144,9 @@ The pinned baselines are in `baselines/baselines.py`, with their settings record
 
 `--relay <setting> --tasks <task> ...` writes one Relay-BP setting that `suite/suite.json` does not pin, as `submissions/baseline-<setting>/`. The setting is a Relay-BP decoder of `baselines/baselines.py`, such as `relay_nconv5`, or a name of the tuning grid, such as `relay_n1_g035_sf`. The tasks must be ranked in the suite in force, so a 1x name works from version 0.2.
 
-From suite version 0.2, the official run of a baseline that holds the initial record of a task decodes it once there, for both rows. `prepare` does this only if the submission's `decoder.py` is exactly what `freeze/make_baselines.py` writes from `baselines/baselines.py` at that commit. If that file changed since, it prints a warning and the record is decoded as well. So write the baselines again after the last change to that file.
+From suite version 0.2, the official run of a baseline that holds the initial record of a task decodes it once there, for both rows. On any other task it does not claim, the record is not decoded. `prepare` uses the one decode for both rows only if the submission's `decoder.py` is exactly what `freeze/make_baselines.py` writes from `baselines/baselines.py` at that commit. If that file changed since, it prints a warning, and the result has no row for the record. So write the baselines again after the last change to that file.
 
-**One run for several baselines, from suite version 0.2.** The `official-baselines` workflow decodes them on one set of shots, so each reigning record is decoded once and not once per baseline. Open a pull request per baseline as usual, wait until each has passed `preflight` and the required checks, then name them all:
+**One run for several baselines, from suite version 0.2.** The `official-baselines` workflow decodes them on one set of shots, so their rates can be compared with each other and with a reigning record that takes part. Open a pull request per baseline as usual, wait until each has passed `preflight` and the required checks, then name them all:
 
 ```sh
 entries=""
@@ -159,7 +159,7 @@ gh workflow run official-baselines.yml --ref main -f entries="${entries# }"
 ```
 
 - **What it takes.** Only entries with `"baseline": true` and no `claims`. Add `-f rerun=true` if all of them have a result on `main` already. Do not mix those with new ones.
-- **The line.** It waits in the same line as the claiming runs and holds it until it ends. The baselines decode one after another, at most 20 shards at once, so it takes about as long as their separate runs would, less the repeated decodes.
+- **The line.** It waits in the same line as the claiming runs and holds it until it ends. The baselines decode one after another, at most 20 shards at once, so it takes about as long as their separate runs would.
 - **What it opens.** One results pull request per baseline, once every baseline's decodes have ended. Each result has its own archive. Where another baseline of the run decoded the reigning record, `claim.shared_run` in the envelope names it, and the entry page takes the figure from that result if the shots' hashes agree. So the page has no figure until that result is merged too.
 - **If one fails.** The others are still published. `gh run rerun <run id> --failed` finishes the one that failed, on the same shots, and publishes only what is missing. The run's Actions artifacts expire after 30 days, so do it before then. Never rerun all jobs: that draws new shots for every baseline.
 - **Debug logging.** The run stops before the draw if it is on, since it would print the seeds.

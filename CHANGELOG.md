@@ -28,8 +28,10 @@ Not in force. These changes apply once `version` in `suite/suite.json` is 0.2.0 
 ### Running a decoder
 
 - Public compiled packages can be added to the worker image on request, if they meet the conditions in RULES.md. Submitted native code and custom images stay out ([#150](https://github.com/unitaryfoundation/decoder-challenge/issues/150)).
-- An entry that is itself the reigning record of a task it does not claim, as a baseline can be, is decoded once there, and that decode is also the reigning record's row. No verdict reads it ([#259](https://github.com/unitaryfoundation/decoder-challenge/issues/259)).
-- Several baselines that claim nothing can run together on one set of fresh shots, with each reigning record decoded once for all of them. Claims keep a run and shots of their own ([#259](https://github.com/unitaryfoundation/decoder-challenge/issues/259)).
+- An entry that is itself the reigning record of a task it does not claim, as a baseline can be, is decoded once there, and that decode is also the reigning record's row ([#259](https://github.com/unitaryfoundation/decoder-challenge/issues/259)).
+- Several baselines that claim nothing can run together on one set of fresh shots. Claims keep a run and shots of their own ([#259](https://github.com/unitaryfoundation/decoder-challenge/issues/259)).
+- On a task an entry does not claim, the reigning record is not decoded. No verdict reads that decode. The entry's page shows the record's rate from its own run and says that the shots differ ([#218](https://github.com/unitaryfoundation/decoder-challenge/issues/218)).
+- In the 1x time category, a baseline that neither claims the task nor holds its reigning record is decoded on 4 shards instead of 16 ([#218](https://github.com/unitaryfoundation/decoder-challenge/issues/218)).
 - A new entry must declare version 0.2 in `challenge_version` and in its task ids. An entry that already has an official result keeps its version and can be run again unchanged ([#218](https://github.com/unitaryfoundation/decoder-challenge/issues/218)).
 
 ### Single-shot times
