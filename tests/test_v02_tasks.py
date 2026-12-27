@@ -36,8 +36,8 @@ def test_nothing_of_v0_1_changed():
     for k in ("shots_per_basis", "cap_seconds"):
         assert {n: SUITE[k][n] for n in KEPT} == V01[k]
     before = json.loads((ROOT / "tests" / "data" / "leaders-0.1.0.json").read_text())["leaders"]
-    assert {k: v for k, v in LEADERS.items() if k in before and k.endswith("|initial")} == \
-        {k: v for k, v in before.items() if k.endswith("|initial")}
+    # The same decoders, under the ids of their v0.2 entries.
+    assert {k: LEADERS[k] for k in before} == {k: {**v, "id": v["id"] + "-v02"} for k, v in before.items()}
 
 
 def test_the_manifest_pins_exactly_the_tasks_from_the_suites_source():
