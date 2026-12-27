@@ -17,7 +17,7 @@ This README summarizes the rules. [RULES.md](RULES.md) and the evaluator in `eva
 
 ## Tasks
 
-Every circuit is a memory experiment from [`unitaryfoundation/qldpc-challenge`](https://github.com/unitaryfoundation/qldpc-challenge), read at the commit pinned in [`suite/suite.json`](suite/suite.json), with as many rounds as the code distance. Its noise is that board's uniform circuit-level recipe, rescaled to the task's physical error rate p. Every task runs in the X and the Z memory basis, with the shots split equally between them.
+Every circuit is a memory experiment from [`unitaryfoundation/qldpc-challenge`](https://github.com/unitaryfoundation/qldpc-challenge), read at the commit pinned in [`suite/suite.json`](suite/suite.json), except the color code's, which [`suite/color_code.py`](suite/color_code.py) generates. It has as many rounds as the code distance. Its noise is that board's uniform circuit-level recipe, rescaled to the task's physical error rate p. Every task runs in the X and the Z memory basis, with the shots split equally between them.
 
 | Track | Code | p | Rounds | Role | First record, 10x | First record, 1x | Shots per basis, 10x | Shots per basis, 1x |
 | --- | --- | ---: | ---: | --- | --- | --- | ---: | ---: |

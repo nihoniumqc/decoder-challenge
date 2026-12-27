@@ -22,10 +22,10 @@ Every task is a memory experiment run in the X and the Z memory basis, with the 
 | `qldpc-memory.56-6-7` | `[[56,6,7]]` two-block group-algebra (coset) | unflagged syndrome circuit | 0.004 | 7 | 392 | 6 | 14,784 / 14,784 |
 | `qldpc-memory.48-4-7` | `[[48,4,7]]` generalized bicycle | one-flag syndrome circuit | 0.0035 | 7 | 672 | 4 | 12,000 / 12,000 |
 | `surface-memory.49-1-7` | `[[49,1,7]]` rotated surface code | decomposed model | 0.002 | 7 | 336 | 1 | 6,091 / 6,090 |
-| `qldpc-memory.102-8-6` | `[[102,8,6]]` planar code with open boundaries | syndrome circuit of the board | 0.0035 | 6 | 996 | 8 | 20,551 / 20,536 |
-| `qldpc-memory.130-14-6` | `[[130,14,6]]` lifted-product code | syndrome circuit of the board | 0.003 | 6 | 720 | 14 | 20,270 / 20,190 |
-| `qldpc-memory.90-4-9` | `[[90,4,9]]` code with weight-5 checks | syndrome circuit of the board | 0.004 | 9 | 1,620 | 4 | 30,420 / 30,150 |
-| `qldpc-memory.104-30-8` | `[[104,30,8]]` pair-partition code with weight-8 checks | syndrome circuit of the board | 0.003 | 8 | 2,496 | 30 | 49,738 / 49,738 |
+| `qldpc-memory.102-8-6` | `[[102,8,6]]` planar code with open boundaries | qldpc-challenge's syndrome circuit | 0.0035 | 6 | 996 | 8 | 20,551 / 20,536 |
+| `qldpc-memory.130-14-6` | `[[130,14,6]]` lifted-product code | qldpc-challenge's syndrome circuit | 0.003 | 6 | 720 | 14 | 20,270 / 20,190 |
+| `qldpc-memory.90-4-9` | `[[90,4,9]]` code with weight-5 checks | qldpc-challenge's syndrome circuit | 0.004 | 9 | 1,620 | 4 | 30,420 / 30,150 |
+| `qldpc-memory.104-30-8` | `[[104,30,8]]` pair-partition code with weight-8 checks | qldpc-challenge's syndrome circuit | 0.003 | 8 | 2,496 | 30 | 49,738 / 49,738 |
 | `color-memory.37-1-7` | `[[37,1,7]]` triangular 2D color code | superdense syndrome circuit | 0.003 | 7 | 252 | 1 | 9,941 / 9,143 |
 
 The detector and observable counts are the same in both bases. A task's model for one basis has the id `<task>-<basis>-p<p>`, for example `qldpc-memory.72-12-6-z-p0.004`.
