@@ -11,12 +11,19 @@ On a model with many mechanisms a slow decoder cannot decode every one in
 time, so sample_faults picks a fixed number per group. The seed is public:
 the same faults are drawn every time, and a deterministic decoder always gets
 the same rates.
+
+A group of 50 allows one miss at the bar, so a decoder that is right on 99% of
+single faults fails some group of the many that an entry on several tasks
+faces. From suite version 0.2 the evaluator therefore holds sampled groups to
+SAMPLE_FLOOR each, and to the bar together (evaluate.py). A decoder that
+answers one group well and the other badly still fails the floor.
 """
 
 import numpy as np
 import stim
 
 BAR = 0.98
+SAMPLE_FLOOR = 0.90  # each sampled group, where the bar holds for the groups together
 
 
 def single_fault_shots(dem: stim.DetectorErrorModel):
@@ -47,11 +54,11 @@ def sample_faults(obs, per_group, seed):
     return np.sort(np.concatenate([rng.permutation(np.flatnonzero(mask))[:per_group] for mask in (~flips, flips)]))
 
 
-def gate(pred, obs):
-    """(passed, {group: fraction correct}) for predictions against the known observables."""
+def gate(pred, obs, bar=BAR):
+    """(passed, {group: fraction correct}) for predictions against the known observables: `bar` in each group."""
     correct = np.all(pred == obs, axis=1)
     flips = obs.any(axis=1)
     rates = {}
     for name, mask in (("no_flip", ~flips), ("flip", flips)):
         rates[name] = float(correct[mask].mean()) if mask.any() else 1.0
-    return all(r >= BAR for r in rates.values()), rates
+    return all(r >= bar for r in rates.values()), rates

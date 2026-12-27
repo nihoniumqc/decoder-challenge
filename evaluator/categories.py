@@ -20,6 +20,9 @@ the entry's time over all its shards, as a multiple of serial BP+LSD-0's in the 
 `mean_limit`. One decoder's multiple differs between CPU models, by up to about twice, so a limit on every single
 job would refuse decoders well under it.
 
+`baseline_shards` is how many of the suite's shards decode a baseline that neither claims the task nor holds its
+reigning record, or None for all of them. No verdict rests on such a baseline's rate.
+
 Standard library only: evaluator/official.py and the checks under verify/ run without the pinned environment.
 """
 
@@ -28,8 +31,8 @@ import re
 
 SINCE = (0, 2)
 DEFAULT = "10x"
-CATEGORIES = {"10x": {"multiplier": 10, "mean_limit": None},
-              "1x": {"multiplier": 1.5, "mean_limit": 1.05}}
+CATEGORIES = {"10x": {"multiplier": 10, "mean_limit": None, "baseline_shards": None},
+              "1x": {"multiplier": 1.5, "mean_limit": 1.05, "baseline_shards": 4}}
 
 
 def in_force(suite_version):
@@ -94,6 +97,12 @@ def budget(suite, name):
 def multiplier(name):
     """What one job's cap is, as a multiple of serial BP+LSD-0's wall-clock in that job."""
     return CATEGORIES[category_of(name)]["multiplier"]
+
+
+def baseline_shards(suite, name):
+    """How many shards decode a baseline that neither claims `name` nor holds its reigning record."""
+    few = CATEGORIES[category_of(name)]["baseline_shards"]
+    return min(few or suite["shards"], suite["shards"])
 
 
 def time_multiple(*decodes):

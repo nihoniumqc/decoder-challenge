@@ -5,6 +5,7 @@ are trusted. TABLE looks a syndrome up among the model's single faults, so it is
 them at no cost, and it stands in for a sound decoder.
 """
 
+import importlib.util
 import json
 import pathlib
 import sys
@@ -21,6 +22,7 @@ import known_answer  # noqa: E402
 import sandbox  # noqa: E402
 
 SUITE = json.loads((ROOT / "suite" / "suite.json").read_text())
+NEXT = json.loads((ROOT / "suite" / "next.json").read_text())
 MANIFEST = json.loads((ROOT / "suite" / "tasks" / "MANIFEST.json").read_text())["tasks"]
 QLDPC = ["qldpc-memory.72-12-6", "qldpc-memory.56-6-7", "qldpc-memory.48-4-7"]
 SURFACE = "surface-memory.49-1-7"
@@ -149,6 +151,142 @@ def test_a_submission_without_declared_tasks_is_refused(tmp_path):
     with pytest.raises(SystemExit, match="pass --tasks"):
         evaluate.main(["checks", "--submission", str(tmp_path), "--decoder", "d:d", "--regime", "general",
                        "--image", sandbox.UNSANDBOXED, "--out", str(tmp_path)])
+
+
+# ---------------------------------------------------------------- from suite version 0.2: sampled groups pooled
+
+def sampled_checks(monkeypatch, version, misses, tasks=QLDPC, regime="instance_specific"):
+    """known_answer_check for a decoder that misses `misses[task, basis, group]` of the sampled faults."""
+    monkeypatch.setattr(evaluate, "suite", lambda: {**SUITE, "version": version})
+
+    class Run:
+        def run(self, submission, decoder, models, dets, cap):
+            preds = {}
+            for b, text in models.items():
+                tid = next(t for t in MANIFEST if t.split("-")[-2] == b and evaluate.model_text(t) == text)
+                _, o = known_answer.single_fault_shots(stim.DetectorErrorModel(text))
+                if len(o) != len(dets[b]) - 1:
+                    o = o[known_answer.sample_faults(o, 50, 1)]
+                pred, task = o.copy(), tid.rsplit("-", 2)[0]
+                for group, mask in (("no_flip", ~o.any(axis=1)), ("flip", o.any(axis=1))):
+                    pred[np.flatnonzero(mask)[:misses.get((task, b, group), 0)], 0] ^= True
+                preds[b] = np.vstack([np.zeros((1, o.shape[1]), bool), pred])
+            return {"preds": preds, "wall_seconds": 1.0, "error": None}
+    args = type("A", (), {"regime": regime, "check_seed": 1, "submission": None, "decoder": None})
+    return evaluate.known_answer_check(Run(), evaluate.suite(), args, list(tasks))
+
+
+GROUPS = [(t, b, g) for t in QLDPC for b in "xz" for g in ("no_flip", "flip")]
+
+
+@pytest.mark.parametrize("version, misses, passed", [
+    ("0.1.0", dict.fromkeys(GROUPS, 1), True), ("0.1.0", {GROUPS[0]: 2}, False),
+    ("0.2.0", dict.fromkeys(GROUPS, 1), True), ("0.2.0", {GROUPS[0]: 5}, True), ("0.2.0", {GROUPS[0]: 6}, False),
+    ("0.2.0", dict.fromkeys(GROUPS[:4], 3), True), ("0.2.0", {**dict.fromkeys(GROUPS[:4], 3), GROUPS[4]: 1}, False)])
+def test_from_0_2_the_sampled_groups_are_judged_together(monkeypatch, version, misses, passed):
+    gate = sampled_checks(monkeypatch, version, misses)
+    assert gate["passed"] is passed
+    assert ("pooled" in gate) is (version == "0.2.0") is ("single_faults" in gate["tasks"][QLDPC[0]])
+    if version == "0.2.0":  # 12 groups of 50, so 12 misses in all
+        n = 600 - sum(misses.values())
+        assert gate["pooled"] == {"qldpc-memory": {"correct": n, "faults": 600, "passed": n >= 588}}
+    assert bool(gate.get("reason")) is not passed
+
+
+def test_from_0_2_no_track_makes_up_for_another_and_one_answer_for_all_still_fails(monkeypatch):
+    # Six misses are 97% of the surface task's 200 faults, and under 98% of the 800 faults of both tracks.
+    gate = sampled_checks(monkeypatch, "0.2.0", {(SURFACE, b, "flip"): 3 for b in "xz"}, [*QLDPC, SURFACE])
+    assert not gate["passed"] and gate["pooled"]["qldpc-memory"]["passed"] and "surface-memory" in gate["reason"]
+    gate = sampled_checks(monkeypatch, "0.2.0", {(t, b, "flip"): 50 for t in QLDPC for b in "xz"})
+    assert not gate["passed"] and not any(g["passed"] for g in gate["tasks"].values())
+
+
+def test_from_0_2_the_check_on_every_fault_keeps_its_bar(monkeypatch):
+    known = SUITE["known_answer_tasks"][0].rsplit("-", 2)[0]
+    gate = sampled_checks(monkeypatch, "0.2.0", {(known, "x", "flip"): 100}, regime="general")
+    assert not gate["bases"]["x"]["passed"] and not gate["passed"] and gate["pooled"]["qldpc-memory"]["passed"]
+    assert "single_faults" not in gate
+
+
+@pytest.mark.parametrize("correct, passed", [(196, True), (195, False)])
+def test_from_0_2_the_out_of_suite_code_needs_the_bar_on_its_own(tmp_path, monkeypatch, correct, passed):
+    real, s = evaluate.single_fault_gate, {**SUITE, "version": "0.2.0"}
+    monkeypatch.setattr(evaluate, "suite", lambda: s)
+
+    def gate(run, args, tids, *a):
+        g = real(run, args, tids, *a)
+        if tids == SUITE["out_of_suite_tasks"]:
+            assert g["passed"] and g["single_faults"]["faults"] == 200
+            g["single_faults"]["correct"] = correct
+        return g
+    monkeypatch.setattr(evaluate, "single_fault_gate", gate)
+    code, rec = checks(tmp_path, QLDPC[:1], "general")
+    assert rec["checks"]["out_of_suite_qldpc"]["passed"] is passed and code == (0 if passed else 1)
+
+
+# ---------------------------------------------------------------- the color-memory track, from suite version 0.2
+
+COLOR, SMALL = "color-memory.37-1-7", "color-memory.19-1-5"
+SIZES = {COLOR: (252, 1), SMALL: (90, 1)}
+
+
+@pytest.fixture(scope="module")
+def color_models(tmp_path_factory):
+    """The circuits and models of suite/next.json's color codes, next to those of the suite in force."""
+    spec = importlib.util.spec_from_file_location("suite_build", ROOT / "suite" / "build.py")
+    build = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(build)
+    build.TASKS = tmp_path_factory.mktemp("tasks")
+    build.build(None, check_lint=False, tasks=[t for t in NEXT["tasks"] if t["track"] == "color-memory"])
+    pinned = json.loads((ROOT / "suite" / "NEXT_MANIFEST.json").read_text())["tasks"]
+    for path in build.TASKS.glob("*.dem"):
+        assert build.sha256(path.read_text()) == pinned[path.stem]["dem_sha256"]
+    for path in (ROOT / "suite" / "tasks").glob("*"):
+        if path.suffix in (".stim", ".dem") and not (build.TASKS / path.name).exists():
+            (build.TASKS / path.name).symlink_to(path)
+    return build.TASKS
+
+
+@pytest.fixture
+def next_suite(monkeypatch, color_models):
+    s = {**SUITE, "version": NEXT["version"], "tasks": SUITE["tasks"] + NEXT["tasks"],
+         "time_categories": NEXT["time_categories"], "out_of_suite_color_tasks": NEXT["out_of_suite_color_tasks"],
+         **{k: {**SUITE[k], **NEXT[k]} for k in ("shots_per_basis", "cap_seconds")}}
+    monkeypatch.setattr(evaluate, "suite", lambda: s)
+    monkeypatch.setattr(evaluate, "check_manifest", lambda: None)
+    monkeypatch.setattr(evaluate, "TASKS", color_models)
+    monkeypatch.setitem(globals(), "size", lambda t, was=size: SIZES.get(t) or was(t))
+
+
+def test_a_general_decoder_that_reads_only_color_codes_is_valid(tmp_path, next_suite):
+    # It raises on every other model: no surface code and no [[30,4,6]] is asked of it (issue #278).
+    code, rec = checks(tmp_path, [COLOR, f"{COLOR}.1x"], "general", reads=[COLOR, SMALL])
+    assert code == 0, rec["checks"]
+    assert set(rec["checks"]) == {"known_answer", "smoke", "out_of_suite_color"} and rec["tracks"] == ["color-memory"]
+    assert rec["checks"]["out_of_suite_color"]["model"] == SMALL
+    assert rec["checks"]["out_of_suite_color"]["single_faults"] == {"correct": 200, "faults": 200}
+    assert list(rec["checks"]["known_answer"]["tasks"]) == [COLOR] and "bases" not in rec["checks"]["known_answer"]
+    assert rec["checks"]["smoke"]["task"] == f"{COLOR}-z-p0.003"
+
+
+@pytest.mark.parametrize("broken, failed", [(SMALL, "out_of_suite_color"), (COLOR, "known_answer")])
+def test_a_general_color_entry_must_decode_the_task_and_the_smaller_code(tmp_path, next_suite, broken, failed):
+    code, rec = checks(tmp_path, [COLOR], "general", broken=[broken])
+    assert code == 1 and [k for k, v in rec["checks"].items() if not v["passed"]] == [failed]
+
+
+def test_an_instance_specific_color_entry_is_checked_on_its_task_only(tmp_path, next_suite):
+    code, rec = checks(tmp_path, [COLOR], "instance_specific", reads=[COLOR])
+    assert code == 0 and set(rec["checks"]) == {"known_answer", "smoke"}
+
+
+def test_a_general_entry_on_the_color_code_and_another_track_gets_every_check(tmp_path, next_suite):
+    code, rec = checks(tmp_path, [COLOR, QLDPC[2]], "general")
+    assert code == 0, rec["checks"]
+    assert set(rec["checks"]) == {"known_answer", "smoke", "unseen_model", "out_of_suite_qldpc", "out_of_suite_color"}
+    assert set(rec["checks"]["known_answer"]["bases"]) == {"x", "z"}  # [[25,1,5]]
+    assert set(rec["checks"]["known_answer"]["pooled"]) == {"color-memory", "qldpc-memory"}
+    assert rec["checks"]["smoke"]["task"] == SUITE["smoke_task"]
 
 
 def test_the_out_of_suite_model_is_undecomposed_and_in_no_task():

@@ -13,7 +13,7 @@ import math
 
 from site_charts import running_best_svg, time_svg
 from site_data import (CODE_TEXT, REGIMES, TRACK_TITLES, TRACKS, categories, claimed_no_record, draft_baseline,
-                       evidence_level, has_categories, in_regime, is_draft, is_record, is_valid, known_answer_gate, leader, leader_name, method_name,
+                       evidence_level, has_categories, record_apart, shared_record, stopped_early, in_regime, is_draft, is_record, is_valid, known_answer_gate, leader, leader_name, method_name,
                        replaces_instance_specific, siblings, table_rows, task_budget, task_result, time_multiple, valid_rows)
 from site_exports import bibtex, dataset_json
 from site_limits import DISCORDANCE, POWER, leader_rate, limits
@@ -60,8 +60,9 @@ def run_link(url, text="run"):
     return f"<a href='{href}'>{text}</a>" if href else "-"
 
 
-def board_table(cols, rows):
-    """A board table in its horizontal-scroll wrapper.
+def board_table(cols, rows, label):
+    """A board table in its horizontal-scroll wrapper, which ``label`` names for a screen reader and which
+    takes keyboard focus, so that a table wider than the page can be scrolled without a mouse.
 
     ``cols`` is a list of (header HTML, plain-text label, class); every cell
     carries its column's label as ``data-label`` for the narrow-screen card
@@ -69,10 +70,10 @@ def board_table(cols, rows):
     divider, one cell across the whole table.
     """
     head_cells = "".join(f"<th{f' class={c}' if c else ''}>{h}</th>" for h, _, c in cols)
-    body = "".join(f"<tr class=divider><td colspan={len(cols)}>{row}</td></tr>" if isinstance(row, str) else
+    body = "".join(f"<tr class=divider><td colspan={len(cols)}><div>{row}</div></td></tr>" if isinstance(row, str) else
                    "<tr>" + "".join(f"<td data-label='{esc(lab)}'{f' class={c}' if c else ''}>{cell}</td>"
                                     for (_, lab, c), cell in zip(cols, row)) + "</tr>" for row in rows)
-    return (f"<div class=boardwrap><table class=board><thead><tr>{head_cells}</tr></thead>"
+    return (f"<div class=boardwrap tabindex=0 role=region aria-label='{esc(label)}'><table class=board><thead><tr>{head_cells}</tr></thead>"
             f"<tbody>{body}</tbody></table></div>")
 
 
@@ -133,6 +134,8 @@ def chips(e, task):
                    f"<span class=adv>{n} attempt{'s' if n != 1 else ''}</span>")
     elif is_valid(e, task):
         out.append("<span class='lvl valid'>valid</span>")
+        if stopped_early(e["envelope"], task):
+            out.append("<span class=note>claim stopped early</span>")
         if says_unclaimed(e, task):
             out.append("<span class=note>no record claimed</span>")
     else:
@@ -164,8 +167,8 @@ def per_basis(result):
     return "<br>".join(out)
 
 
-BOARD_COLS = [("Entry", "Entry", ""), ("Level", "Level", ""), ("Block LFR", "Block LFR", "num"),
-              ("95% interval", "95% interval", "num"), ("Failures / shots", "Failures / shots", "num"),
+BOARD_COLS = [("Entry", "Entry", ""), ("Level", "Level", ""), ("Block LFR<br>95% interval", "Block LFR, 95% interval", "num"),
+              ("Failures / shots", "Failures / shots", "num"),
               ("Per basis", "Per basis", ""), ("&epsilon;<sub>r</sub>", "\u03b5_r", "num"), ("Q", "Q", "num"),
               ("Time", "Time", "num"), ("Peak MB", "Peak MB", "num"), ("Authors", "Authors", "")]
 
@@ -178,7 +181,7 @@ def times(x):
 def time_cell(result):
     """The decoding time as a multiple of serial BP+LSD-0 from the same job, over the job's own seconds."""
     wall, mult = result["claimant"].get("wall_seconds"), time_multiple(result)
-    seconds = "-" if wall is None else f"{wall:,.0f} s" + (" (one shard)" if result["claimant"].get("shards") else "")
+    seconds = "-" if wall is None else f"{wall:,.0f} s" + (" <wbr>(one shard)" if result["claimant"].get("shards") else "")
     return seconds if mult is None else f"{times(mult)}<br><span class=note>{seconds}</span>"
 
 
@@ -188,7 +191,7 @@ def entry_row(e, result, task, rel=""):
     d = result.get("derived") or {}
     mem = "-" if not cl.get("peak_memory_bytes") else f"{cl['peak_memory_bytes'] / 2**20:,.0f}"
     return [f"<a href='{entry_href(e['submission_id'], rel)}'>{esc(e['submission_id'])}</a>",
-            chips(e, task), lfr_pct(po["lfr"]), interval(po), f"{po['failures']:,} / {po['shots']:,}",
+            chips(e, task), f"{lfr_pct(po['lfr'])}<br><span class=note>{interval(po)}</span>", f"{po['failures']:,} / <wbr>{po['shots']:,}",
             per_basis(result), rate(d.get("per_round_failure_rate")), q_cell(d.get("memory_quop_proxy")),
             time_cell(result), mem, authors_compact([str(a) for a in e.get("authors", [])])]
 
@@ -197,6 +200,10 @@ UNRANKED = ("<b>Not ranked.</b> The LFRs below are point estimates, each from th
             "listed from low to high, and that order is not a ranking.")
 UNCLAIMED = (" An entry marked &ldquo;no record claimed&rdquo; was not put to the paired test against the reigning "
              "record.")
+
+
+APART = (" In runs from v0.2, the reigning record is not decoded on such an entry's shots, so the two rates come from "
+         "different shots.")
 
 
 def says_unclaimed(e, task):
@@ -261,8 +268,11 @@ def regime_tables(board, task, rel=""):
         P.append(leader_line(board, task, regime, rel))
         if records or unranked:
             rows = [[entry_row(e, r, task, rel) for e, r in group] for group in (records, unranked)]
-            divider = UNRANKED + (UNCLAIMED if any(says_unclaimed(e, task) for e, _ in unranked) else "")
-            P.append(board_table(BOARD_COLS, rows[0] + ([divider] if unranked else []) + rows[1]))
+            unclaimed = [e for e, _ in unranked if says_unclaimed(e, task)]
+            divider = (UNRANKED + (UNCLAIMED if unclaimed else "")
+                       + (APART if any(record_apart(board, e, task) for e in unclaimed) else ""))
+            P.append(board_table(BOARD_COLS, rows[0] + ([divider] if unranked else []) + rows[1],
+                                 f"{regime_label(regime).capitalize()} entries"))
         else:
             P.append("<p class=note>No valid entries yet.</p>")
         P.append(progress_chart(board, task, regime))
@@ -470,7 +480,9 @@ def draft_figures(board, name, card=True):
     shards = board["suite"].get("shards", 1)
     rows.append(f"<dt>Shots per basis</dt><dd>{'pinned at freeze' if not shots else f'{shots:,}{chip}'}</dd>")
     if shards > 1:
-        rows.append(f"<dt>Shards</dt><dd>{shards} of those shots on a claimed task, one otherwise</dd>")
+        few = categories.baseline_shards(board["suite"], name)
+        rows.append(f"<dt>Shards</dt><dd>{shards} of those shots on a claimed task, one otherwise"
+                    + (f"; {few} for a baseline that does not hold the record" if few < shards else "") + "</dd>")
     rows += detection_rows(board, name, chip, card)
     rows.append(f"<dt>Time cap</dt><dd>{'pinned at freeze' if not cap else f'{cap_text(cap)}{chip}'}"
                 + ("" if card else f" (nominal; each official job calibrates {categories.multiplier(name):g}&times; "
@@ -546,6 +558,8 @@ def home_page(board):
         P.append(f"<p class=note>Latest result added on <time datetime={board['updated']}>{board['updated']}</time>.</p>")
     P.append(participate_block(status))
     for track, desc in TRACKS.items():
+        if not any(t["track"] == track for t in board["tasks"].values()):
+            continue  # color-memory has no task before suite version 0.2
         P.append(f"<h2>{esc(TRACK_TITLES[track])}</h2><p>{esc(desc)}</p><div class=taskgrid>")
         for name, t in board["tasks"].items():
             if t["track"] != track:
@@ -597,11 +611,13 @@ def home_page(board):
                  "<p class=note>Pass rates on the [[25,1,5]] model of the single-fault gate in both groups "
                  "(faults that flip no observable, and faults that flip one or more), in both memory bases. "
                  f"Every pinned baseline must clear {_pct(board['suite'].get('known_answer_bar', 0.98))} "
-                 "in both groups, on this model and on 50 faults per group of each qLDPC task it declares. An entry's "
+                 "in both groups, on this model and on 50 faults per group of each qLDPC task it declares. From suite version "
+                 "0.2 the tasks' groups are pooled, with at least 90% in each. An entry's "
                  "page shows its rates on the tasks, unless its result is older than that check.</p>")
         P.append(board_table([("Baseline", "Baseline", ""), ("X no-flip", "X no-flip", "num"),
                               ("X flip", "X flip", "num"), ("Z no-flip", "Z no-flip", "num"),
-                              ("Z flip", "Z flip", "num"), ("Status", "Status", "")], baselines))
+                              ("Z flip", "Z flip", "num"), ("Status", "Status", "")], baselines,
+                             "Pinned baselines: single-fault gate"))
     recent = [board["entries"][s] for s in reversed(board["order"])][:8]
     P.append("<h2>Recently evaluated</h2>")
     if recent:
@@ -617,7 +633,8 @@ def home_page(board):
                          esc(regime_label(e['training_regime'])), task_links, esc(', '.join(recs) or '-'),
                          authors_compact([str(a) for a in e.get('authors', [])])])
         P.append(board_table([("Entry", "Entry", ""), ("Regime", "Regime", ""), ("Tasks", "Tasks", ""),
-                              ("Significant records", "Significant records", ""), ("Authors", "Authors", "")], rows))
+                              ("Significant records", "Significant records", ""), ("Authors", "Authors", "")], rows,
+                             "Recently evaluated"))
     else:
         P.append(f"<p>No official results yet. Until the suite is frozen, the reigning records are the pinned "
                  f"baselines; see <a href='{REPO}/SUBMIT.md'>how to submit</a>.</p>")
@@ -660,7 +677,8 @@ def task_page(board, name):
 
 # The checks whose key in the envelope is not what they are called on the page.
 CHECK_NAMES = {"known_answer": "single faults", "unseen_model": "out-of-suite surface code",
-               "out_of_suite_qldpc": "out-of-suite qLDPC code"}
+               "out_of_suite_qldpc": "out-of-suite qLDPC code",
+               "out_of_suite_color": "out-of-suite color code", "redecode": "official shots decoded again"}
 
 
 def _fault_rates(gate):
@@ -680,7 +698,7 @@ def _fault_rates(gate):
 def _check_detail(name, v):
     status = "passed" if v.get("passed") else "failed"
     text = f"{status}: {esc(v['reason'])}" if v.get("reason") else status
-    if name not in ("known_answer", "out_of_suite_qldpc"):
+    if name not in ("known_answer", "out_of_suite_qldpc", "out_of_suite_color"):
         return text
     rates = _fault_rates(v)
     if rates:
@@ -691,6 +709,9 @@ def _check_detail(name, v):
         if isinstance(gate, dict):
             own = _fault_rates(gate) or esc(str(gate.get("reason") or "no result"))
             text += f"<br>{esc(task)}: {'passed' if gate.get('passed') else 'failed'}: {own}"
+    for track, p in sorted((v.get("pooled") if isinstance(v.get("pooled"), dict) else {}).items()):
+        text += (f"<br>{esc(track)}, all sampled faults together: {'passed' if p.get('passed') else 'failed'}: "
+                 f"{_pct(p['correct'] / p['faults'])} ({p['correct']:,} of {p['faults']:,})")
     return text
 
 
@@ -728,7 +749,7 @@ def held_out_section(held):
             + board_table([("Code", "Code", ""), ("p", "p", "num"), ("This entry, LFR", "This entry, LFR", "num"),
                            ("Serial BP+LSD-0, LFR", "Serial BP+LSD-0, LFR", "num"),
                            ("Shots only it / only BP+LSD-0 gets right", "Shots only it / only BP+LSD-0 gets right", "num")],
-                          rows))
+                          rows, "Held-out codes"))
 
 
 def reported_section(results):
@@ -755,7 +776,8 @@ def reported_section(results):
             + board_table([("Task", "Task", ""), ("p", "p", "num"), ("This entry, LFR", "This entry, LFR", "num"),
                            ("Reference, LFR", "Reference, LFR", "num"),
                            ("Shots only it / only the reference gets right",
-                            "Shots only it / only the reference gets right", "num")], rows))
+                            "Shots only it / only the reference gets right", "num")], rows,
+                          "Reported-only tasks"))
 
 
 def entry_page(board, sid):
@@ -808,7 +830,7 @@ def entry_page(board, sid):
             P.append(f"<p>DNF: {esc(cl.get('error') or 'no result')}</p>"
                      "<dl class=facts>" + "".join(runner_facts(r)) + "</dl>")
             continue
-        P.append(result_facts(env, task, r))
+        P.append(result_facts(env, task, r, shared_record(board, env, task), record_apart(board, e, task), rel))
     P.append(held_out_section(env.get("held_out")))
     P.append(reported_section(env.get("reported")))
     dec = e.get("declared") or {}
@@ -913,13 +935,31 @@ def basis_facts(v):
             f"both bases (at most {pb['margin']:.0%} worse than the leader in each)</dd>")
 
 
-def result_facts(env, task, r):
+def record_row(r, shared, apart, stop=None, rel=""):
+    """The fact-list row of the reigning record next to an entry's own rate. shared: site_data.shared_record; apart:
+    site_data.record_apart, for a run that did not decode the record; stop: site_data.stopped_early."""
+    if shared:
+        own = (f"; decoded once for the baselines of this run, in the result of <code>{esc(shared[0])}</code>"
+               + ("" if shared[1] else ", which is not on the board"))
+        return f"<dt>Reigning record, same shots</dt><dd>{_counts((shared[1] or {}).get('pooled'))}{own}</dd>"
+    if apart:
+        rid, po = apart
+        name = f"<a href='{entry_href(rid, rel)}'>{esc(rid)}</a>" if po else f"<code>{esc(rid)}</code>"
+        runs = "runs, fixed before this one" if stop else "run"
+        rate = (f"{_counts(po)}, from {name}'s own official {runs}. The two rates come from different shots, so they are "
+                "not a paired comparison" if po else f"{name}, which has no other official result on the board")
+        why = "the claim stopped early" if stop else "the entry claims none on this task"
+        return f"<dt>Reigning record, other shots</dt><dd>{rate}. This run did not decode the record, because {why}</dd>"
+    ld = r.get("leader") or {}
+    own = ("; this entry held the record when the run started, and one decode gives both rows"
+           if ld.get("same_decode_as") == "claimant" else "")
+    return f"<dt>Reigning record, same shots</dt><dd>{_counts(ld.get('pooled'))}{own}</dd>"
+
+
+def result_facts(env, task, r, shared=None, apart=None, rel=""):
     """The fact list of one task result: measured, derived, seed A, seed B and the verdict."""
     cl = r["claimant"]
     po = cl["pooled"]
-    ld = (r.get("leader") or {}).get("pooled") or {}
-    own = ("; this entry held the record when the run started, and one decode gives both rows"
-           if (r.get("leader") or {}).get("same_decode_as") == "claimant" else "")
     d = r.get("derived") or {}
     a = (env.get("stage_a") or {}).get(task) or {}
     v = (env.get("verdicts") or {}).get(task) or {}
@@ -932,7 +972,7 @@ def result_facts(env, task, r):
     F = ["<dl class=facts>",
          f"<dt>Block LFR</dt><dd>{lfr_pct(po['lfr'])} ({po['failures']:,} / {po['shots']:,}; 95% {interval(po)})</dd>",
          f"<dt>Per basis</dt><dd>{per_basis(r).replace('<br>', ' &middot; ')}</dd>",
-         f"<dt>Reigning record, same shots</dt><dd>{_counts(ld)}{own}</dd>",
+         record_row(r, shared, apart, stopped_early(env, task), rel),
          f"<dt>Wall-clock</dt><dd>{wall}, measured by the evaluator"
          + (f"; {times(mult)} serial BP+LSD-0 in the same job" if mult is not None else "") + "</dd>",
          time_facts(r, v),
@@ -944,7 +984,7 @@ def result_facts(env, task, r):
          + (f" (95% {rate(er_ci[0])} &ndash; {rate(er_ci[1])})" if er_ci[1] is not None else "")
          + ", derived, never ranked</dd>",
          f"<dt>Q</dt><dd>{q_cell(d.get('memory_quop_proxy')).replace('<br>', ' ')}, derived, never ranked</dd>"]
-    if a.get("claimed"):
+    if a.get("claimed") and not a.get("stopped_early"):
         F.append("<dt>Seed A, paired</dt><dd>"
                  + (f"{a['wins']:,} wins, {a['losses']:,} losses; " if "wins" in a else "")
                  + (f"p = {a['p']:.2e}" if isinstance(a.get("p"), (int, float)) else "p = -")
@@ -986,7 +1026,8 @@ def rules_page(board):
                "and the evaluator in <code>evaluator/</code> are binding.", board["status"], "")
     P.append("<main class=wrap id=main tabindex=-1>")
     P.append("<h2>Valid</h2><p>The decoder gets at least 98% of single faults right in each of two "
-             "groups (faults that flip no observable, and faults that flip one), in both bases. It returns correctly "
+             "groups (faults that flip no observable, and faults that flip one), in both bases. From suite version 0.2, the "
+             "groups sampled from the declared tasks need 98% together and 90% each. It returns correctly "
              "shaped output, including on an empty syndrome, and passes the smoke check. It is deterministic and "
              "consistent under shot permutation. It finishes every shot within the task's cap, and its LFR is below "
              "the all-zeros decoder's on the same shots. A <code>general</code> entry is tested on the "
@@ -1003,7 +1044,9 @@ def rules_page(board):
              "attempts per task and task version. A <code>general</code> record also replaces the "
              "<code>instance_specific</code> leader if it passes the same rule against that leader on the same "
              "shots. From suite version 0.2, a record must also hold up in each memory basis: on seeds A and B "
-             "pooled, it may fail at most 5% more often than the leader in either.</p>")
+             "pooled, it may fail at most 5% more often than the leader in either. From the same version, a claim stops "
+             "early if the entry fails on seed A over 10% more often than the record is known to. An author's first three "
+             "stopped claims per task and task version use no attempt, and each later one uses one.</p>")
     P.append("<h2>Time categories, from suite version 0.2</h2><p>A task then has two records: the most accurate decoder "
              "within 10 times serial BP+LSD-0's time, as today, and the most accurate one within that time itself. An "
              "entry claims each by name, and each has its own shots, attempts and test family. In the 1x category, the "
@@ -1040,7 +1083,8 @@ def significant_records_page(board):
         P.append(board_table([("Entry", "Entry", ""), ("Task", "Task", ""), ("Task version", "Task version", ""),
                               ("Regime", "Regime", ""), ("Reduction, seeds A+B", "Reduction, seeds A+B", "num"),
                               ("Attempts", "Attempts", "num"),
-                              ("Also instance-specific leader", "Also instance-specific leader", "")], cells))
+                              ("Also instance-specific leader", "Also instance-specific leader", "")], cells,
+                             "Significant records"))
     P.append(_close())
     return "\n".join(P)
 
@@ -1063,13 +1107,19 @@ def attempts_page(board):
             label = " <span class='lvl draft'>draft</span>" if a.get("label") == "draft" else ""
             if not a.get("uses_attempt", True):
                 label += " <span class=note>rerun after the freeze, uses no attempt</span>"
+            if a.get("stopped_early"):
+                label += f" <span class=note>stopped early: {task_links(a['stopped_early'])}</span>"
             rows.append([name + label, esc(a.get("task_version") or "-"),
                          authors_compact([str(x) for x in a.get("authors") or []]), task_links(a.get("claims")),
                          esc(regime_label(str(a.get("training_regime", "")))), task_links(a.get("significant_records")),
                          run_link(a.get("run_url"))])
         P.append(board_table([("Entry", "Entry", ""), ("Task version", "Task version", ""), ("Authors", "Authors", ""),
                               ("Claimed", "Claimed", ""), ("Regime", "Regime", ""),
-                              ("Significant records", "Significant records", ""), ("Run", "Run", "")], rows))
+                              ("Significant records", "Significant records", ""), ("Run", "Run", "")], rows,
+                             "Attempt ledger"))
+        if any(a.get("stopped_early") for a in board["attempts"]):
+            P.append("<p>An author's first three claims that stopped early, per task and task version, use no attempt. "
+                     "Each later one uses one.</p>")
     P.append(_close())
     return "\n".join(P)
 
@@ -1135,7 +1185,9 @@ FAQ = [
      "Each author has at most three official significant-record attempts per task and task version, shared "
      "across both regimes, failed attempts included. Every attempt and its outcome is in the public "
      "<a href='attempts.html'>attempt ledger</a>. An entry that claims no record is listed without using an "
-     "attempt."),
+     "attempt. From v0.2, a claim stops early if the entry fails over 10% more often on its first shots than the "
+     "reigning record is known to. Your first three stopped claims per task and task version use no attempt, and each "
+     "later one uses one."),
     ("Can an AI agent help?",
      "Yes. Name the model in <code>provenance.agent_model</code> and the tool in "
      "<code>provenance.agent_harness</code>, never as an author; the authors are the people responsible. "

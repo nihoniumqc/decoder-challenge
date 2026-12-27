@@ -18,15 +18,19 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "evaluator"))
 import categories  # noqa: E402
+import early_stop  # noqa: E402
 
 REGIMES = ("general", "instance_specific")
 TRACKS = {
     "qldpc-memory": "Curated qLDPC codes under circuit-level noise. The flagship ranked track.",
     "surface-memory": "The rotated surface code, a ranked reference. Its initial reigning record is "
                       "EBP+PyMatching, which failed 23.0% less often than BeliefMatching on 1,320,000 held-out shots.",
+    "color-memory": "The triangular 2D color code. Its model is not decomposed, and its detectors carry coordinates "
+                    "and colors, for decoders that use them.",
 }
 # The tracks' names on the pages; the ids stay in the exports and the submissions.
-TRACK_TITLES = {"qldpc-memory": "qLDPC memory", "surface-memory": "Surface-code memory"}
+TRACK_TITLES = {"qldpc-memory": "qLDPC memory", "surface-memory": "Surface-code memory",
+                "color-memory": "Color-code memory"}
 
 
 CODE_TEXT = {
@@ -157,23 +161,23 @@ def attempts_used(attempts, sid, authors, task, version=None):
     RULES.md: each author has at most three attempts per task and task
     version, shared across both regimes. Handles compare case-insensitively.
     A row with ``uses_attempt`` false is the rerun of an entry merged before
-    the freeze, which counts as no attempt.
+    the freeze, which counts as no attempt. Neither do an author's first three
+    claims that stopped early (``stopped_early``, from suite version 0.2).
+    official.py prepare counts with the same function.
     For a multi-author entry, returns the highest attempt count among its
     authors (the count checked by the cap).
     """
     mine = _handles(authors)
     if not mine:
         return 0
-    counts = {h: 0 for h in mine}
+    upto = []
     for a in attempts:
         if ((a.get("task_versions") or {}).get(task) or a.get("task_version")) != version:
             continue
-        if task in (a.get("claims") or []) and a.get("uses_attempt", True):
-            for h in mine & _handles(a.get("authors")):
-                counts[h] += 1
+        upto.append(a)
         if a.get("submission_id") == sid:
             break
-    return max(counts.values(), default=0)
+    return max(early_stop.attempts_used(upto, h, task, version) for h in mine)
 
 
 # The per-task fields of an envelope that a fresh-seed-pair run of the attempt gives anew.
@@ -276,6 +280,60 @@ def load_board(root=ROOT, rescore=None):
     return {"suite": suite, "tasks": tasks, "entries": entries, "order": order, "leaders": leaders,
             "updated": updated, "attempts": attempts, "main_run": main_run, "freeze_params": freeze_params,
             "status": "frozen" if suite.get("frozen") else "draft"}
+
+
+def shared_record(board, env, task):
+    """(entry id, its row) of the reigning record on an entry's own shots, where that row is in the result of another
+    baseline of the same run (official.py shared). (id, None) while that result is not on the board, or if it
+    was replaced by one on other shots; None for any other result.
+
+    In the 1x category the record has more shards than the other baselines (official.py shard_count). The row
+    is then the sum over the shards that both decoded."""
+    where = (((env.get("claim") or {}).get("shared_run") or {}).get("records") or {}).get(task)
+    if not where:
+        return None
+
+    def shots(e):
+        a = (((e.get("tasks") or {}).get(task) or {}).get("stage_a")) or {}
+        return [s.get("arrays") for s in a.get("shards") or [a]]
+    other = (board["entries"].get(where["result"]) or {}).get("envelope") or {}
+    result = (other.get("tasks") or {}).get(task) or {}
+    row, mine, theirs = result.get("leader") or {}, shots(env), shots(other)
+    if not all(mine) or mine != theirs[:len(mine)] or row.get("id") != where["id"]:
+        return where["result"], None
+    if len(mine) < len(theirs):
+        if row.get("same_decode_as") != "claimant":
+            return where["result"], None
+        # Its shards are kept once, with the claimant's row (evaluate.py own_record).
+        decs = [d.get("pooled") for d in (result["claimant"].get("shards") or [])[:len(mine)]]
+        if len(decs) < len(mine) or not all(decs):
+            return where["result"], None
+        f, n = (sum(d[k] for d in decs) for k in ("failures", "shots"))
+        row = {"id": row["id"], "pooled": {"failures": f, "shots": n, "lfr": f / n}}
+    return where["result"], row
+
+
+def stopped_early(env, task):
+    """What a claim that stopped early was stopped on (evaluator/early_stop.py), or None."""
+    return ((env.get("stage_a") or {}).get(task) or {}).get("stopped_early")
+
+
+def record_apart(board, entry, task):
+    """(id, pooled counts) of the reigning record of a task the entry did not claim, from the record's own official
+    run, when the entry's run did not decode it (from suite version 0.2). For a claim that stopped early they are the
+    known rate it was stopped against, as the envelope pins it. The counts are None while the board has no
+    valid official result of it. None when the run decoded the record."""
+    rid = (task_result(entry, task) or {}).get("leader_not_decoded")
+    if not rid:
+        return None
+    stop = stopped_early(entry["envelope"], task)
+    if stop:
+        known = stop["known"]
+        return rid, dict(known, lfr=known["failures"] / known["shots"])
+    other = board["entries"].get(rid)
+    if not other or other is entry or is_draft(other, task) or not is_valid(other, task):
+        return rid, None
+    return rid, task_result(other, task)["claimant"]["pooled"]
 
 
 def has_categories(board):
