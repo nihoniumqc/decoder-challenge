@@ -22,7 +22,9 @@ NEXT = json.loads((ROOT / "suite" / "next.json").read_text())
 SUITE = json.loads((ROOT / "suite" / "suite.json").read_text())
 MANIFEST = ROOT / "suite" / "NEXT_MANIFEST.json"
 PINNED = json.loads(MANIFEST.read_text())
-NAMES = {t["id"].rsplit("-", 2)[0] for t in NEXT["tasks"]}
+RANKED = [t for t in NEXT["tasks"] if t["role"] == "scored"]
+NAMES = {t["id"].rsplit("-", 2)[0] for t in RANKED}
+COLOR = "color-memory.37-1-7"
 KEPT = set(SUITE["shots_per_basis"])  # the v0.1 tasks
 
 
@@ -30,6 +32,7 @@ def switched():
     """(suite.json, board/leaders.json's entries) as the switch to v0.2 would leave them: next.json merged in."""
     suite = copy.deepcopy(SUITE)
     suite.update(version=NEXT["version"], tasks=SUITE["tasks"] + NEXT["tasks"],
+                 out_of_suite_color_tasks=NEXT["out_of_suite_color_tasks"],
                  time_categories=copy.deepcopy(NEXT["time_categories"]))
     for k in ("shots_per_basis", "cap_seconds"):
         assert not set(NEXT[k]) & KEPT  # a v0.1 budget never changes
@@ -60,9 +63,10 @@ def test_every_circuit_and_model_passes_emlint_with_the_tasks_own_redundancy():
 def test_the_tasks_can_move_into_the_suite_as_they_are():
     """Both bases of each code, under ids that say the code, basis and rate, and nothing already used elsewhere."""
     for t in NEXT["tasks"]:
-        assert t["id"] == f"{t['track']}.{t['code']}-{t['basis'].lower()}-p{t['p']}" and t["role"] == "scored"
-    assert len(NEXT["tasks"]) == 2 * len(NAMES)
-    assert {(t["code"], t["basis"]) for t in NEXT["tasks"]} == {(n.split(".")[1], b) for n in NAMES for b in "XZ"}
+        assert t["id"] == f"{t['track']}.{t['code']}-{t['basis'].lower()}-p{t['p']}"
+    assert [t["id"] for t in NEXT["tasks"] if t["role"] == "out_of_suite"] == NEXT["out_of_suite_color_tasks"]
+    assert len(RANKED) == 2 * len(NAMES) == len(NEXT["tasks"]) - 2
+    assert {(t["code"], t["basis"]) for t in RANKED} == {(n.split(".")[1], b) for n in NAMES for b in "XZ"}
     held_out = json.loads((ROOT / "suite" / "held_out.json").read_text())["codes"]
     reported = json.loads((ROOT / "suite" / "reported.json").read_text())["tasks"]
     assert not NAMES & {t["id"].rsplit("-", 2)[0] for t in SUITE["tasks"]}
@@ -78,7 +82,7 @@ def test_each_category_has_a_budget_cap_and_baseline_for_its_tasks():
     """The layout of suite.json from version 0.2 (issue #159): 10x at the top level, 1x under time_categories."""
     import baselines
     only = {"qldpc-memory.104-30-8", "qldpc-memory.90-4-9"}  # ranked at 1x only (#135, #215)
-    for t in NEXT["tasks"]:
+    for t in RANKED:
         assert t.get("time_categories") == (["1x"] if t["id"].rsplit("-", 2)[0] in only else None), t["id"]
     assert set(NEXT["time_categories"]) == {"1x"}
     ten, one = NEXT, NEXT["time_categories"]["1x"]
@@ -101,6 +105,18 @@ def test_after_the_switch_every_ranked_name_has_what_an_official_run_asks_for():
     for name in KEPT:
         assert categories.budget(suite, name) == categories.budget(SUITE, name)
     assert set(categories.ranked(SUITE)) == KEPT  # and v0.1 itself still has one category
+
+
+def test_the_color_code_is_alone_on_its_track_with_a_smaller_one_to_check_general_entries():
+    """Issue #278. TRACKS.md copies the smaller code's figures."""
+    color = [t for t in switched()[0]["tasks"] if t["track"] == "color-memory"]
+    assert {t["code"] for t in color if t["role"] == "scored"} == {"37-1-7"} == {COLOR.split(".")[1]}
+    small = {t["basis"]: t for t in color if t["role"] == "out_of_suite"}
+    assert set(small) == {"X", "Z"} and {(t["code"], t["p"], t["source"]["rounds"]) for t in small.values()} == {("19-1-5", 0.003, 5)}
+    x, z = (PINNED["tasks"][small[b]["id"]] for b in "XZ")
+    row = next(r for r in (ROOT / "TRACKS.md").read_text().splitlines() if r.startswith("| Out-of-suite color code"))
+    assert f"`{small['X']['id']}`, `{small['Z']['id']}`; {x['detectors']} detectors, {x['observables']} observable; " \
+           f"{x['mechanisms']:,} / {z['mechanisms']:,} mechanisms in X / Z" in row
 
 
 def test_the_1x_budgets_of_the_v01_tasks_follow_from_the_measured_times():
@@ -143,8 +159,8 @@ def test_the_picks_are_the_decoders_the_tuning_ran(monkeypatch):
 
     # The color code (#181) and the v0.1 tasks (#240) were not in that run.
     picks = {n: b for n, b in NEXT["baselines"].items()
-             if categories.task_of(n) in NAMES and n.split(".")[1] != "37-1-7"}
-    assert set(categories.tasks_of(picks)) == {n for n in NAMES if not n.endswith(".37-1-7")}
+             if categories.task_of(n) in NAMES - {COLOR}}
+    assert set(categories.tasks_of(picks)) == NAMES - {COLOR}
     for name in set(picks.values()) - {"relaybp"}:
         ran = settings[name]
         if isinstance(ran, str):

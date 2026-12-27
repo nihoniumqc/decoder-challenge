@@ -558,6 +558,8 @@ def home_page(board):
         P.append(f"<p class=note>Latest result added on <time datetime={board['updated']}>{board['updated']}</time>.</p>")
     P.append(participate_block(status))
     for track, desc in TRACKS.items():
+        if not any(t["track"] == track for t in board["tasks"].values()):
+            continue  # color-memory has no task before suite version 0.2
         P.append(f"<h2>{esc(TRACK_TITLES[track])}</h2><p>{esc(desc)}</p><div class=taskgrid>")
         for name, t in board["tasks"].items():
             if t["track"] != track:
@@ -675,7 +677,8 @@ def task_page(board, name):
 
 # The checks whose key in the envelope is not what they are called on the page.
 CHECK_NAMES = {"known_answer": "single faults", "unseen_model": "out-of-suite surface code",
-               "out_of_suite_qldpc": "out-of-suite qLDPC code", "redecode": "official shots decoded again"}
+               "out_of_suite_qldpc": "out-of-suite qLDPC code",
+               "out_of_suite_color": "out-of-suite color code", "redecode": "official shots decoded again"}
 
 
 def _fault_rates(gate):
@@ -695,7 +698,7 @@ def _fault_rates(gate):
 def _check_detail(name, v):
     status = "passed" if v.get("passed") else "failed"
     text = f"{status}: {esc(v['reason'])}" if v.get("reason") else status
-    if name not in ("known_answer", "out_of_suite_qldpc"):
+    if name not in ("known_answer", "out_of_suite_qldpc", "out_of_suite_color"):
         return text
     rates = _fault_rates(v)
     if rates:

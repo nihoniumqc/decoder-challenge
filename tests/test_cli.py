@@ -109,6 +109,11 @@ def test_new_refuses(repo, capsys, argv, why):
     assert code == 1 and not out["ok"] and why in out["error"]
 
 
+def test_new_says_when_a_track_has_no_task_yet(repo, capsys):
+    code, out = run(capsys, "new", "c", "--author", "a", "--track", "color-memory")
+    assert code and not out["ok"] and "no ranked task on color-memory" in json.dumps(out)
+
+
 def test_new_never_overwrites_without_force(repo, capsys):
     assert run(capsys, "new", "x", "--author", "a")[0] == 0
     code, out = run(capsys, "new", "x", "--author", "a")

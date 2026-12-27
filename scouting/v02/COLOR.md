@@ -4,7 +4,7 @@
 
 ## Proposal
 
-`qldpc-memory.37-1-7`: the `[[37,1,7]]` triangular color code with the superdense syndrome circuit ([arXiv:2312.08813](https://arxiv.org/abs/2312.08813)), 7 rounds, p = 0.003, both memory bases, on the `qldpc-memory` track.
+`color-memory.37-1-7`: the `[[37,1,7]]` triangular color code with the superdense syndrome circuit ([arXiv:2312.08813](https://arxiv.org/abs/2312.08813)), 7 rounds, p = 0.003, both memory bases, on its own track, `color-memory` ([#278](https://github.com/unitaryfoundation/decoder-challenge/issues/278)).
 
 | Category | Shots per basis and shard | Nominal cap | Starting baseline | Smallest detectable reduction |
 | --- | ---: | ---: | --- | ---: |
@@ -15,7 +15,7 @@ The last column assumes 16 shards, 80% power and a discordance ratio r = 1, and 
 
 ## Why these choices
 
-- **Track.** The model has errors that flip three or more detectors and is not decomposed. Every BP baseline of the `qldpc-memory` track reads it, and the matching baselines of the surface track cannot.
+- **Track.** The model has errors that flip three or more detectors and is not decomposed. Every BP baseline of the `qldpc-memory` track reads it, and the matching baselines of the surface track cannot. It was first placed on `qldpc-memory`, and has its own track so that a decoder for color codes of any distance can be `general`.
 - **Distance 7, not 9.** Both have the full circuit distance in both bases, by exhaustive search, and both pass `emlint`. At distance 9, serial BP+LSD-0 takes about 1.9 s per shot. That leaves about 236 shots per basis at 10x, where only a reduction of about 26% could be detected. In the pilot, neither alternative tried at distance 9 fitted the 1x time or showed fewer failures than serial BP+LSD-0. At distance 7 Relay-BP does both.
 - **p = 0.003, not 0.0035.** At 0.0035 serial BP+LSD-0 fails more often (6.2% against 4.3% in the first pilot), which would help the statistics a little. But all three alternatives tried there went over the 1x time, at 1.15x to 1.44x.
 - **1x baseline.** `relay_nconv1` and `vibelsd_l32_m1` are not separated by the pilots: 24 and 21 failures in the same 912 shots. `relay_nconv1` took less time, 0.77x against 1.00x. The 1x limit in the rules being prepared for #159 is about 1.05x.

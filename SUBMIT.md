@@ -140,7 +140,7 @@ Add one directory, `submissions/<id>/`, and change nothing else. `<id>` is lower
 The file must be exactly `json.dumps(doc, indent=1, ensure_ascii=False)` plus one newline. The PR checks reject any other formatting.
 
 - **`training_regime`:** `general` if the decoder works from the detector error model alone, or `instance_specific` if it was tuned or trained on these tasks. The two are ranked separately.
-- **`track_id`:** `qldpc-memory` or `surface-memory` when every task is on that track, or `all` for an entry on both tracks.
+- **`track_id`:** `qldpc-memory`, `surface-memory` or, from v0.2, `color-memory` when every task is on that track, or `all` for an entry on several tracks.
 - **`challenge_version`:** the suite version in force, `version` in [`suite/suite.json`](suite/suite.json). When a new version comes into force, change it and the ending of each task id in any entry that has no official result yet. An entry that has one keeps its version.
 - **`task_ids`:** the tasks the entry is evaluated on, each with `@` and the challenge version.
 - **Time categories, from v0.2:** a task name ending in `.1x`, such as `qldpc-memory.72-12-6.1x`, is that task for decoders within 1× serial BP+LSD-0's time, with its own record and its own three attempts. A fast decoder may name, and claim, a task both with and without `.1x`. You can also enter the same decoder later for the other one, as a new entry with its own id. Aim for 0.9× or less, because the limit is 1.05× over all shards ([RULES.md](RULES.md), "Time categories"). Suite v0.1 has no such tasks, and the checks refuse the name.

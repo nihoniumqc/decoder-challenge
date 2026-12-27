@@ -25,9 +25,12 @@ TRACKS = {
     "qldpc-memory": "Curated qLDPC codes under circuit-level noise. The flagship ranked track.",
     "surface-memory": "The rotated surface code, a ranked reference. Its initial reigning record is "
                       "EBP+PyMatching, which failed 23.0% less often than BeliefMatching on 1,320,000 held-out shots.",
+    "color-memory": "The triangular 2D color code. Its model is not decomposed, and its detectors carry coordinates "
+                    "and colors, for decoders that use them.",
 }
 # The tracks' names on the pages; the ids stay in the exports and the submissions.
-TRACK_TITLES = {"qldpc-memory": "qLDPC memory", "surface-memory": "Surface-code memory"}
+TRACK_TITLES = {"qldpc-memory": "qLDPC memory", "surface-memory": "Surface-code memory",
+                "color-memory": "Color-code memory"}
 
 
 CODE_TEXT = {

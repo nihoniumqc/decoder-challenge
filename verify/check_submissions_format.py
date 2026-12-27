@@ -1,7 +1,7 @@
 # Provenance: copied from unitaryfoundation/synthesis-challenge
 #   path: verify/check_submissions_format.py
 #   commit: 07896f457333dfe81903334aed01090c5ecc182a
-#   adapted: checks a whole decoder submission directory: the envelope's schema, form and decoder rules, its modules and its weights; circuit.txt rule dropped; track_id "all" for an entry on both tracks; challenge_version follows suite/suite.json, and an entry that has its official result keeps an earlier one
+#   adapted: checks a whole decoder submission directory: the envelope's schema, form and decoder rules, its modules and its weights; circuit.txt rule dropped; track_id "all" for an entry on several tracks; challenge_version follows suite/suite.json, and an entry that has its official result keeps an earlier one
 """Check each submission a pull request adds: its envelope, its modules and its weights.
 
 For every submissions/<id>/ the change adds or modifies (or every directory
@@ -60,7 +60,7 @@ ENVELOPE_FILE = "submission.json"
 CHALLENGE_ID = "qec.decoder"
 RESULTS = os.path.join(ROOT, "board", "results")  # the trusted checkout's, never the submitted tree's
 REGIMES = ("general", "instance_specific")
-TRACKS = ("qldpc-memory", "surface-memory")
+TRACKS = ("qldpc-memory", "surface-memory", "color-memory")  # color-memory has tasks from suite version 0.2
 ALL_TRACKS = "all"
 MAX_ENVELOPE_BYTES = 256 * 1024
 MAX_MODULE_BYTES = 1_000_000
@@ -219,7 +219,7 @@ def envelope_problems(env, sub_id, files, tasks, in_force, judged=False):
         out.append("artifact.oci_image is not allowed: every decoder runs in the challenge's own image")
     if env.get("training_regime") not in REGIMES:
         out.append(f"training_regime must be one of {list(REGIMES)}")
-    # One track, or "all" for an entry (a general decoder, or a baseline) that enters both.
+    # One track, or "all" for an entry (a general decoder, or a baseline) that enters several.
     track = env["track_id"]
     if track not in TRACKS + (ALL_TRACKS,):
         out.append(f"track_id must be one of {list(TRACKS + (ALL_TRACKS,))}")

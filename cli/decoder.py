@@ -330,6 +330,8 @@ def cmd_new(args, out):
         # The 10x category, and 1x for a task ranked there alone: an entry meant to be fast names <task>.1x itself.
         tasks = [n for n, track in ranked_tasks(s) if args.track in ("all", track)
                  and (n == categories.task_of(n) or categories.task_of(n) not in names)]
+        if not tasks:
+            return fail(out, f"suite version {s['version']} has no ranked task on {args.track}")
     tracks = sorted({t.split(".", 1)[0] for t in tasks})
     track = tracks[0] if len(tracks) == 1 else "all"
     claims = list(dict.fromkeys(args.claim or []))
@@ -1082,7 +1084,7 @@ def parser():
     p.add_argument("--author", action="append", required=True,
                    help="GitHub handle; repeat for co-authors. Include whoever opens the pull request")
     sel = p.add_mutually_exclusive_group()
-    sel.add_argument("--track", choices=("qldpc-memory", "surface-memory", "all"), default="qldpc-memory",
+    sel.add_argument("--track", choices=("qldpc-memory", "surface-memory", "color-memory", "all"), default="qldpc-memory",
                      help="enter every ranked task of this track (default: qldpc-memory)")
     sel.add_argument("--task", action="append", help="a ranked task, <track>.<code>, or <track>.<code>.1x in the 1x time "
                      "category from suite version 0.2; repeat for more")

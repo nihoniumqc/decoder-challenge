@@ -630,14 +630,15 @@ def test_the_entry_page_shows_single_fault_rates_on_the_declared_tasks(tmp_path)
              "tasks": {QL: gate(0.5), SURF: {"passed": False, "reason": "exit 1: <boom>"}},
              "pooled": {"qldpc-memory": {"correct": 1764, "faults": 1800, "passed": True}}}  # from suite version 0.2
     add_entry(root, "e1", {QL: task_result(QL, pooled(25))}, extra_env={"checks": {"passed": False, "checks": {
-        "known_answer": known, "unseen_model": {"passed": True}, "out_of_suite_qldpc": gate(0.99)}}})
+        "known_answer": known, "unseen_model": {"passed": True}, "out_of_suite_qldpc": gate(0.99), "out_of_suite_color": gate(0.99)}}})
     build.build(tmp_path / "out", root=root)
     entry = read(tmp_path, "entries/e1.html")
     assert f"{QL}: failed: X no-flip 100.0%, flip 50.0% &middot; Z no-flip 100.0%, flip 50.0%" in entry
     assert f"{SURF}: failed: exit 1: &lt;boom&gt;" in entry
     assert "qldpc-memory, all sampled faults together: passed: 98.0% (1,764 of 1,800)" in entry
     assert "<dt>out-of-suite surface code</dt><dd>passed</dd>" in entry
-    assert "<dt>out-of-suite qLDPC code</dt><dd>passed (bar 98.0%): X no-flip 100.0%, flip 99.0%" in entry
+    for code in ("qLDPC", "color"):
+        assert f"<dt>out-of-suite {code} code</dt><dd>passed (bar 98.0%): X no-flip 100.0%, flip 99.0%" in entry
 
 
 def test_entry_page_shows_each_decoders_calibrated_cap_and_cpu(tmp_path):
@@ -1015,6 +1016,7 @@ def test_every_track_has_a_title(tmp_path):
     assert set(site_data.TRACK_TITLES) == set(site_data.TRACKS)
     build.build(tmp_path / "out", root=tree(tmp_path))
     assert "<h2>qLDPC memory</h2>" in read(tmp_path, "index.html")
+    assert "Color-code memory" not in read(tmp_path, "index.html")  # no task before suite version 0.2 (issue #278)
     assert "<dd>qLDPC memory (<code>qldpc-memory</code>)</dd>" in read(tmp_path, f"tasks/{QL}.html")
 
 

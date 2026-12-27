@@ -71,12 +71,14 @@ MEASURES = {"M", "MX", "MY", "MR", "MRX", "MRY", "MPP"}
 
 
 # How emlint is run on each track. A profile also leaves out some of emlint's default checks, so
-# extra_checks names the ones to run beside it. One default check is left out on both tracks:
+# extra_checks names the ones to run beside it. One default check is left out on every track:
 # mechanism_time_span needs detector coordinates, which the circuits of the qLDPC board do not carry.
 LINT = {
     # No profile is made for hypergraph decoders. strict-dem is the one that asks nothing of them:
     # graphlike warns on every mechanism with more than two detectors, which these models have by design.
     "qldpc-memory": {"profile": "strict-dem", "extra_checks": ["observable_independence", "detector_redundancy"]},
+    # A color code's model has errors with more than two detectors too. Its tasks name their own redundancy.
+    "color-memory": {"profile": "strict-dem", "extra_checks": ["observable_independence", "detector_redundancy"]},
     # graphlike adds mechanism_arity: at most two detectors per component, which matching decoders need.
     "surface-memory": {"profile": "graphlike", "extra_checks": ["null_mechanism"]},
 }
