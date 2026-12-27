@@ -60,8 +60,9 @@ def run_link(url, text="run"):
     return f"<a href='{href}'>{text}</a>" if href else "-"
 
 
-def board_table(cols, rows):
-    """A board table in its horizontal-scroll wrapper.
+def board_table(cols, rows, label):
+    """A board table in its horizontal-scroll wrapper, which ``label`` names for a screen reader and which
+    takes keyboard focus, so that a table wider than the page can be scrolled without a mouse.
 
     ``cols`` is a list of (header HTML, plain-text label, class); every cell
     carries its column's label as ``data-label`` for the narrow-screen card
@@ -69,10 +70,10 @@ def board_table(cols, rows):
     divider, one cell across the whole table.
     """
     head_cells = "".join(f"<th{f' class={c}' if c else ''}>{h}</th>" for h, _, c in cols)
-    body = "".join(f"<tr class=divider><td colspan={len(cols)}>{row}</td></tr>" if isinstance(row, str) else
+    body = "".join(f"<tr class=divider><td colspan={len(cols)}><div>{row}</div></td></tr>" if isinstance(row, str) else
                    "<tr>" + "".join(f"<td data-label='{esc(lab)}'{f' class={c}' if c else ''}>{cell}</td>"
                                     for (_, lab, c), cell in zip(cols, row)) + "</tr>" for row in rows)
-    return (f"<div class=boardwrap><table class=board><thead><tr>{head_cells}</tr></thead>"
+    return (f"<div class=boardwrap tabindex=0 role=region aria-label='{esc(label)}'><table class=board><thead><tr>{head_cells}</tr></thead>"
             f"<tbody>{body}</tbody></table></div>")
 
 
@@ -164,8 +165,8 @@ def per_basis(result):
     return "<br>".join(out)
 
 
-BOARD_COLS = [("Entry", "Entry", ""), ("Level", "Level", ""), ("Block LFR", "Block LFR", "num"),
-              ("95% interval", "95% interval", "num"), ("Failures / shots", "Failures / shots", "num"),
+BOARD_COLS = [("Entry", "Entry", ""), ("Level", "Level", ""), ("Block LFR<br>95% interval", "Block LFR, 95% interval", "num"),
+              ("Failures / shots", "Failures / shots", "num"),
               ("Per basis", "Per basis", ""), ("&epsilon;<sub>r</sub>", "\u03b5_r", "num"), ("Q", "Q", "num"),
               ("Time", "Time", "num"), ("Peak MB", "Peak MB", "num"), ("Authors", "Authors", "")]
 
@@ -178,7 +179,7 @@ def times(x):
 def time_cell(result):
     """The decoding time as a multiple of serial BP+LSD-0 from the same job, over the job's own seconds."""
     wall, mult = result["claimant"].get("wall_seconds"), time_multiple(result)
-    seconds = "-" if wall is None else f"{wall:,.0f} s" + (" (one shard)" if result["claimant"].get("shards") else "")
+    seconds = "-" if wall is None else f"{wall:,.0f} s" + (" <wbr>(one shard)" if result["claimant"].get("shards") else "")
     return seconds if mult is None else f"{times(mult)}<br><span class=note>{seconds}</span>"
 
 
@@ -188,7 +189,7 @@ def entry_row(e, result, task, rel=""):
     d = result.get("derived") or {}
     mem = "-" if not cl.get("peak_memory_bytes") else f"{cl['peak_memory_bytes'] / 2**20:,.0f}"
     return [f"<a href='{entry_href(e['submission_id'], rel)}'>{esc(e['submission_id'])}</a>",
-            chips(e, task), lfr_pct(po["lfr"]), interval(po), f"{po['failures']:,} / {po['shots']:,}",
+            chips(e, task), f"{lfr_pct(po['lfr'])}<br><span class=note>{interval(po)}</span>", f"{po['failures']:,} / <wbr>{po['shots']:,}",
             per_basis(result), rate(d.get("per_round_failure_rate")), q_cell(d.get("memory_quop_proxy")),
             time_cell(result), mem, authors_compact([str(a) for a in e.get("authors", [])])]
 
@@ -262,7 +263,8 @@ def regime_tables(board, task, rel=""):
         if records or unranked:
             rows = [[entry_row(e, r, task, rel) for e, r in group] for group in (records, unranked)]
             divider = UNRANKED + (UNCLAIMED if any(says_unclaimed(e, task) for e, _ in unranked) else "")
-            P.append(board_table(BOARD_COLS, rows[0] + ([divider] if unranked else []) + rows[1]))
+            P.append(board_table(BOARD_COLS, rows[0] + ([divider] if unranked else []) + rows[1],
+                                 f"{regime_label(regime).capitalize()} entries"))
         else:
             P.append("<p class=note>No valid entries yet.</p>")
         P.append(progress_chart(board, task, regime))
@@ -601,7 +603,8 @@ def home_page(board):
                  "page shows its rates on the tasks, unless its result is older than that check.</p>")
         P.append(board_table([("Baseline", "Baseline", ""), ("X no-flip", "X no-flip", "num"),
                               ("X flip", "X flip", "num"), ("Z no-flip", "Z no-flip", "num"),
-                              ("Z flip", "Z flip", "num"), ("Status", "Status", "")], baselines))
+                              ("Z flip", "Z flip", "num"), ("Status", "Status", "")], baselines,
+                             "Pinned baselines: single-fault gate"))
     recent = [board["entries"][s] for s in reversed(board["order"])][:8]
     P.append("<h2>Recently evaluated</h2>")
     if recent:
@@ -617,7 +620,8 @@ def home_page(board):
                          esc(regime_label(e['training_regime'])), task_links, esc(', '.join(recs) or '-'),
                          authors_compact([str(a) for a in e.get('authors', [])])])
         P.append(board_table([("Entry", "Entry", ""), ("Regime", "Regime", ""), ("Tasks", "Tasks", ""),
-                              ("Significant records", "Significant records", ""), ("Authors", "Authors", "")], rows))
+                              ("Significant records", "Significant records", ""), ("Authors", "Authors", "")], rows,
+                             "Recently evaluated"))
     else:
         P.append(f"<p>No official results yet. Until the suite is frozen, the reigning records are the pinned "
                  f"baselines; see <a href='{REPO}/SUBMIT.md'>how to submit</a>.</p>")
@@ -728,7 +732,7 @@ def held_out_section(held):
             + board_table([("Code", "Code", ""), ("p", "p", "num"), ("This entry, LFR", "This entry, LFR", "num"),
                            ("Serial BP+LSD-0, LFR", "Serial BP+LSD-0, LFR", "num"),
                            ("Shots only it / only BP+LSD-0 gets right", "Shots only it / only BP+LSD-0 gets right", "num")],
-                          rows))
+                          rows, "Held-out codes"))
 
 
 def reported_section(results):
@@ -755,7 +759,8 @@ def reported_section(results):
             + board_table([("Task", "Task", ""), ("p", "p", "num"), ("This entry, LFR", "This entry, LFR", "num"),
                            ("Reference, LFR", "Reference, LFR", "num"),
                            ("Shots only it / only the reference gets right",
-                            "Shots only it / only the reference gets right", "num")], rows))
+                            "Shots only it / only the reference gets right", "num")], rows,
+                          "Reported-only tasks"))
 
 
 def entry_page(board, sid):
@@ -1044,7 +1049,8 @@ def significant_records_page(board):
         P.append(board_table([("Entry", "Entry", ""), ("Task", "Task", ""), ("Task version", "Task version", ""),
                               ("Regime", "Regime", ""), ("Reduction, seeds A+B", "Reduction, seeds A+B", "num"),
                               ("Attempts", "Attempts", "num"),
-                              ("Also instance-specific leader", "Also instance-specific leader", "")], cells))
+                              ("Also instance-specific leader", "Also instance-specific leader", "")], cells,
+                             "Significant records"))
     P.append(_close())
     return "\n".join(P)
 
@@ -1073,7 +1079,8 @@ def attempts_page(board):
                          run_link(a.get("run_url"))])
         P.append(board_table([("Entry", "Entry", ""), ("Task version", "Task version", ""), ("Authors", "Authors", ""),
                               ("Claimed", "Claimed", ""), ("Regime", "Regime", ""),
-                              ("Significant records", "Significant records", ""), ("Run", "Run", "")], rows))
+                              ("Significant records", "Significant records", ""), ("Run", "Run", "")], rows,
+                             "Attempt ledger"))
     P.append(_close())
     return "\n".join(P)
 
