@@ -5,6 +5,7 @@ are trusted. TABLE looks a syndrome up among the model's single faults, so it is
 them at no cost, and it stands in for a sound decoder.
 """
 
+import importlib.util
 import json
 import pathlib
 import sys
@@ -21,6 +22,7 @@ import known_answer  # noqa: E402
 import sandbox  # noqa: E402
 
 SUITE = json.loads((ROOT / "suite" / "suite.json").read_text())
+NEXT = json.loads((ROOT / "suite" / "next.json").read_text())
 MANIFEST = json.loads((ROOT / "suite" / "tasks" / "MANIFEST.json").read_text())["tasks"]
 QLDPC = ["qldpc-memory.72-12-6", "qldpc-memory.56-6-7", "qldpc-memory.48-4-7"]
 SURFACE = "surface-memory.49-1-7"
@@ -220,6 +222,71 @@ def test_from_0_2_the_out_of_suite_code_needs_the_bar_on_its_own(tmp_path, monke
     monkeypatch.setattr(evaluate, "single_fault_gate", gate)
     code, rec = checks(tmp_path, QLDPC[:1], "general")
     assert rec["checks"]["out_of_suite_qldpc"]["passed"] is passed and code == (0 if passed else 1)
+
+
+# ---------------------------------------------------------------- the color-memory track, from suite version 0.2
+
+COLOR, SMALL = "color-memory.37-1-7", "color-memory.19-1-5"
+SIZES = {COLOR: (252, 1), SMALL: (90, 1)}
+
+
+@pytest.fixture(scope="module")
+def color_models(tmp_path_factory):
+    """The circuits and models of suite/next.json's color codes, next to those of the suite in force."""
+    spec = importlib.util.spec_from_file_location("suite_build", ROOT / "suite" / "build.py")
+    build = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(build)
+    build.TASKS = tmp_path_factory.mktemp("tasks")
+    build.build(None, check_lint=False, tasks=[t for t in NEXT["tasks"] if t["track"] == "color-memory"])
+    pinned = json.loads((ROOT / "suite" / "NEXT_MANIFEST.json").read_text())["tasks"]
+    for path in build.TASKS.glob("*.dem"):
+        assert build.sha256(path.read_text()) == pinned[path.stem]["dem_sha256"]
+    for path in (ROOT / "suite" / "tasks").glob("*"):
+        if path.suffix in (".stim", ".dem") and not (build.TASKS / path.name).exists():
+            (build.TASKS / path.name).symlink_to(path)
+    return build.TASKS
+
+
+@pytest.fixture
+def next_suite(monkeypatch, color_models):
+    s = {**SUITE, "version": NEXT["version"], "tasks": SUITE["tasks"] + NEXT["tasks"],
+         "time_categories": NEXT["time_categories"], "out_of_suite_color_tasks": NEXT["out_of_suite_color_tasks"],
+         **{k: {**SUITE[k], **NEXT[k]} for k in ("shots_per_basis", "cap_seconds")}}
+    monkeypatch.setattr(evaluate, "suite", lambda: s)
+    monkeypatch.setattr(evaluate, "check_manifest", lambda: None)
+    monkeypatch.setattr(evaluate, "TASKS", color_models)
+    monkeypatch.setitem(globals(), "size", lambda t, was=size: SIZES.get(t) or was(t))
+
+
+def test_a_general_decoder_that_reads_only_color_codes_is_valid(tmp_path, next_suite):
+    # It raises on every other model: no surface code and no [[30,4,6]] is asked of it (issue #278).
+    code, rec = checks(tmp_path, [COLOR, f"{COLOR}.1x"], "general", reads=[COLOR, SMALL])
+    assert code == 0, rec["checks"]
+    assert set(rec["checks"]) == {"known_answer", "smoke", "out_of_suite_color"} and rec["tracks"] == ["color-memory"]
+    assert rec["checks"]["out_of_suite_color"]["model"] == SMALL
+    assert rec["checks"]["out_of_suite_color"]["single_faults"] == {"correct": 200, "faults": 200}
+    assert list(rec["checks"]["known_answer"]["tasks"]) == [COLOR] and "bases" not in rec["checks"]["known_answer"]
+    assert rec["checks"]["smoke"]["task"] == f"{COLOR}-z-p0.003"
+
+
+@pytest.mark.parametrize("broken, failed", [(SMALL, "out_of_suite_color"), (COLOR, "known_answer")])
+def test_a_general_color_entry_must_decode_the_task_and_the_smaller_code(tmp_path, next_suite, broken, failed):
+    code, rec = checks(tmp_path, [COLOR], "general", broken=[broken])
+    assert code == 1 and [k for k, v in rec["checks"].items() if not v["passed"]] == [failed]
+
+
+def test_an_instance_specific_color_entry_is_checked_on_its_task_only(tmp_path, next_suite):
+    code, rec = checks(tmp_path, [COLOR], "instance_specific", reads=[COLOR])
+    assert code == 0 and set(rec["checks"]) == {"known_answer", "smoke"}
+
+
+def test_a_general_entry_on_the_color_code_and_another_track_gets_every_check(tmp_path, next_suite):
+    code, rec = checks(tmp_path, [COLOR, QLDPC[2]], "general")
+    assert code == 0, rec["checks"]
+    assert set(rec["checks"]) == {"known_answer", "smoke", "unseen_model", "out_of_suite_qldpc", "out_of_suite_color"}
+    assert set(rec["checks"]["known_answer"]["bases"]) == {"x", "z"}  # [[25,1,5]]
+    assert set(rec["checks"]["known_answer"]["pooled"]) == {"color-memory", "qldpc-memory"}
+    assert rec["checks"]["smoke"]["task"] == SUITE["smoke_task"]
 
 
 def test_the_out_of_suite_model_is_undecomposed_and_in_no_task():

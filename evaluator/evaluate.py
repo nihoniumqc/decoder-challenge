@@ -388,6 +388,12 @@ def calibrate_cap(run, tids, dets, shots, nominal, multiplier=CAP_MULTIPLIER):
 # ---------------------------------------------------------------- checks
 
 
+# (track, name of the check, suite.json's list of its models): the undecomposed code in no task that a `general`
+# entry on the track is tested on. color-memory has tasks from suite version 0.2 (suite/next.json).
+OUT_OF_SUITE = (("qldpc-memory", "out_of_suite_qldpc", "out_of_suite_tasks"),
+                ("color-memory", "out_of_suite_color", "out_of_suite_color_tasks"))
+
+
 def unseen_model():
     """A public model outside the suite: a distance-3 unrotated surface code memory at p = 0.003.
 
@@ -476,19 +482,26 @@ def single_fault_gate(run, args, tids, sample=None, cap=None):
     return gate
 
 
+def surface_checks(tasks):
+    """Whether a `general` entry is also checked on surface codes in no task: always, unless every task it declares
+    is on `color-memory`. A decoder for color codes may need their detector coordinates, which surface codes lack."""
+    return {t.split(".", 1)[0] for t in tasks} != {"color-memory"}
+
+
 def known_answer_check(run, s, args, tasks):
     """The single-fault gate on what the entry declares.
 
     An `instance_specific` entry is tested on each task it declares, and on no other code. A `general`
-    entry is tested on each `qldpc-memory` task it declares, and on [[25,1,5]], whatever its track: it
+    entry is tested on each task it declares off the surface track, and on [[25,1,5]], whatever its track: it
     works from the model alone, so a code outside its tasks is a fair question. The [[25,1,5]] result
     is at the top of the record, as in every earlier envelope, and the tasks' results are under `tasks`.
+    A `general` entry on the color code alone is not tested on [[25,1,5]]: see surface_checks.
     """
     general = args.regime == "general"
-    gate = single_fault_gate(run, args, s["known_answer_tasks"]) if general else {"passed": True}
+    gate = single_fault_gate(run, args, s["known_answer_tasks"]) if general and surface_checks(tasks) else {"passed": True}
     own = {}
     for task in categories.tasks_of(tasks):
-        if general and not task.startswith("qldpc-memory."):
+        if general and task.startswith("surface-memory."):
             continue
         # A task declared in two time categories is one model: it is checked once, within the longer cap.
         names = [n for n in tasks if categories.task_of(n) == task]
@@ -518,10 +531,12 @@ def known_answer_check(run, s, args, tasks):
 
 def smoke_task(s, args, tasks):
     """The smoke check's model: the undecomposed [[72,12,6]], or the surface reference model for an entry on
-    the surface track only (where matching decoders, which need a decomposed model, apply). An
-    `instance_specific` entry that does not declare that code gets the Z basis of its first declared task."""
+    the surface track only (where matching decoders, which need a decomposed model, apply). An entry on
+    `color-memory` only, and an `instance_specific` one that does not declare that code, get the Z basis of their
+    first declared task."""
     tid = s["smoke_task"] if any(t.startswith("qldpc-memory.") for t in tasks) else s["surface_smoke_task"]
-    if args.regime == "instance_specific" and tid.rsplit("-", 2)[0] not in categories.tasks_of(tasks):
+    own = args.regime == "instance_specific" or not surface_checks(tasks)
+    if own and tid.rsplit("-", 2)[0] not in categories.tasks_of(tasks):
         tid = next(t["id"] for t in task_pair(tasks[0]) if t["basis"] == "Z")
     return tid
 
@@ -560,9 +575,9 @@ def cmd_checks(args):
             smoke["passed"] = smoke["deterministic"] and smoke["permutation_consistent"]
         rec["checks"]["smoke"] = smoke
 
-        # 3. For general entries, the public out-of-suite smoke checks: a small decomposed surface code,
-        # and on the qldpc-memory track the single-fault gate on an undecomposed qLDPC code in no task.
-        if args.regime == "general":
+        # 3. For general entries, the public out-of-suite smoke checks: a small decomposed surface code, and on
+        # the qldpc-memory and color-memory tracks the single-fault gate on an undecomposed code in no task.
+        if args.regime == "general" and surface_checks(tasks):
             c, dem = unseen_model()
             dd, oo = c.compile_detector_sampler(seed=args.check_seed).sample(
                 UNSEEN_SHOTS, separate_observables=True, bit_packed=True)
@@ -576,13 +591,14 @@ def cmd_checks(args):
                 zeros = int(truth.any(axis=1).sum())
                 un.update(failures=fails, all_zeros_failures=zeros, passed=fails < zeros)
             rec["checks"]["unseen_model"] = un
-            if "qldpc-memory" in tracks:
-                tids = s["out_of_suite_tasks"]
+        for track, check, key in OUT_OF_SUITE if args.regime == "general" else ():
+            if track in tracks:
+                tids = s[key]
                 g = single_fault_gate(run, args, tids, s["known_answer_sample"])
                 if "single_faults" in g and not pool_faults([g])["passed"]:
                     n = g["single_faults"]
                     g.update(passed=False, reason=f"{n['correct']} of {n['faults']} single faults right, under {g['bar']:.0%}")
-                rec["checks"]["out_of_suite_qldpc"] = {"model": tids[0].rsplit("-", 2)[0], **g}
+                rec["checks"][check] = {"model": tids[0].rsplit("-", 2)[0], **g}
     rec["passed"] = all(c["passed"] for c in rec["checks"].values())
     rec["environment"] = environment(args.image)
     rec["evaluator"] = evaluator_version()

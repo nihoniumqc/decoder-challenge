@@ -77,7 +77,8 @@ def plan(stage):
 def task(code, basis, p):
     """The suite entry the candidate would have, for suite/build.py."""
     c = CONFIG["codes"][code]
-    return {"id": f"{c.get('name', 'qldpc-memory')}.{code}-{basis.lower()}-p{p}", "track": "qldpc-memory",
+    track = c.get("track", "qldpc-memory")
+    return {"id": f"{c.get('name', track)}.{code}-{basis.lower()}-p{p}", "track": track,
             "code": code, "basis": basis, "p": p, "redundancy": c["redundancy"][basis],
             **({"source": c["source"][basis]} if "source" in c else {})}
 
