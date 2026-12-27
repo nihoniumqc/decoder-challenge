@@ -429,10 +429,20 @@ def task_gate_cap(s, name, shots):
     return max(GATE_CAP_S, nominal * CAP_CEILING * shots / (2 * budget))
 
 
+def pool_faults(gates):
+    """The single faults of several sampled gates counted together, against the bar (RULES.md, "Valid entries")."""
+    correct, faults = (sum(g["single_faults"][k] for g in gates) for k in ("correct", "faults"))
+    return {"correct": correct, "faults": faults, "passed": correct / faults >= known_answer.BAR}
+
+
 def single_fault_gate(run, args, tids, sample=None, cap=None):
     """The split single-fault gate on one code's models, one per basis, plus an empty syndrome per basis.
 
-    Every fault is decoded, or `sample` per group. `cap` maps the shot count to a time cap."""
+    Every fault is decoded, or `sample` per group. `cap` maps the shot count to a time cap. From suite version 0.2
+    a sampled group is held to known_answer.SAMPLE_FLOOR, and `single_faults` has the counts that the caller holds
+    to the bar with pool_faults."""
+    pooled = bool(sample) and categories.in_force(suite()["version"])
+    floor = known_answer.SAMPLE_FLOOR if pooled else known_answer.BAR
     models, dets, truth = {}, {}, {}
     for tid in tids:
         b = tid.split("-")[-2]
@@ -451,13 +461,18 @@ def single_fault_gate(run, args, tids, sample=None, cap=None):
         gate["reason"] = r["error"]
         return gate
     gate["bases"] = {}
+    correct = 0
     for b, pred in r["preds"].items():
         empty_ok = not pred[0].any()
-        passed, rates = known_answer.gate(pred[1:], truth[b])
+        passed, rates = known_answer.gate(pred[1:], truth[b], floor)
+        correct += int(np.all(pred[1:] == truth[b], axis=1).sum())
         gate["bases"][b] = {"empty_syndrome_trivial": empty_ok, "fraction_correct": rates,
                             "passed": passed and empty_ok}
     gate["passed"] = all(g["passed"] for g in gate["bases"].values())
     gate["bar"] = known_answer.BAR
+    if pooled:
+        gate["group_floor"] = floor
+        gate["single_faults"] = {"correct": correct, "faults": sum(map(len, truth.values()))}
     return gate
 
 
@@ -486,6 +501,18 @@ def known_answer_check(run, s, args, tasks):
             gate["passed"] = False
             gate.setdefault("reason", "single faults failed on " + "; ".join(
                 f"{t} ({own[t]['reason']})" if own[t].get("reason") else t for t in failed))
+    # From suite version 0.2 the bar holds for the declared tasks of a track together. A task with no counts failed.
+    pools = {}
+    for t, g in own.items():
+        if "single_faults" in g:
+            pools.setdefault(t.split(".", 1)[0], []).append(g)
+    if pools:
+        gate["pooled"] = {track: pool_faults(gates) for track, gates in pools.items()}
+        low = [f"{p['correct']} of {p['faults']} right on {track}, under {known_answer.BAR:.0%}"
+               for track, p in gate["pooled"].items() if not p["passed"]]
+        if low:
+            gate["passed"] = False
+            gate["reason"] = "; ".join([*([gate["reason"]] if gate.get("reason") else []), "single faults: " + ", ".join(low)])
     return gate
 
 
@@ -551,8 +578,11 @@ def cmd_checks(args):
             rec["checks"]["unseen_model"] = un
             if "qldpc-memory" in tracks:
                 tids = s["out_of_suite_tasks"]
-                rec["checks"]["out_of_suite_qldpc"] = {
-                    "model": tids[0].rsplit("-", 2)[0], **single_fault_gate(run, args, tids, s["known_answer_sample"])}
+                g = single_fault_gate(run, args, tids, s["known_answer_sample"])
+                if "single_faults" in g and not pool_faults([g])["passed"]:
+                    n = g["single_faults"]
+                    g.update(passed=False, reason=f"{n['correct']} of {n['faults']} single faults right, under {g['bar']:.0%}")
+                rec["checks"]["out_of_suite_qldpc"] = {"model": tids[0].rsplit("-", 2)[0], **g}
     rec["passed"] = all(c["passed"] for c in rec["checks"].values())
     rec["environment"] = environment(args.image)
     rec["evaluator"] = evaluator_version()
