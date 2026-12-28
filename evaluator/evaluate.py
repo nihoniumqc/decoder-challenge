@@ -258,6 +258,7 @@ class Runner:
         self.limits = dict(memory_mb=w["memory_mb"], cpus=w["cpus"], pids=w["pids"])
         if categories.in_force(suite()["version"]):  # Docker's defaults for a tmpfs, by name from version 0.2
             self.limits["tmp_options"] = ",noexec,nosuid,nodev"
+            self.limits["tmp_mb"] = 256  # numba's cache and an onnxruntime model can need more than 64 MB
 
     def run(self, submission, decoder, models, dets, cap_s):
         """models: {basis: dem text}; dets: {basis: packed array}.

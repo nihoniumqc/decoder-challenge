@@ -56,7 +56,7 @@ The arrays follow Sinter's compiled-decoder layout. They are `uint8`, bit-packed
 
 **The container** ([`runner/sandbox.py`](runner/sandbox.py)):
 
-- **Isolation:** no network; a read-only root; `/out` is the only writable mount, plus a small `/tmp`.
+- **Isolation:** no network; a read-only root; `/out` is the only writable mount, plus a small `/tmp`: 64 MB, and 256 MB from v0.2, counted towards the memory limit.
 - **Privileges:** the unprivileged user 65534, no capabilities, no privilege escalation.
 - **Limits:** one CPU, a memory limit with no swap, a process limit and a file-size limit.
 - **Process namespace:** its own, so the evaluator's processes are invisible inside it.
