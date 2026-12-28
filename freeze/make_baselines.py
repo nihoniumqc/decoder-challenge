@@ -1,7 +1,7 @@
 """Write each pinned baseline as an ordinary submission, so it goes through the full path.
 
     python freeze/make_baselines.py --revision COMMIT [--authors @a @b]
-    python freeze/make_baselines.py --revision COMMIT --relay SETTING --tasks TASK [TASK ...]
+    python freeze/make_baselines.py --revision COMMIT --setting SETTING --tasks TASK [TASK ...]
     python freeze/make_baselines.py --revision COMMIT --only NAME --tasks TASK [TASK ...]
 
 Each baseline in suite.json becomes submissions/baseline-<name>/ with a
@@ -11,10 +11,11 @@ in suite.json, and no sweep variants) and a submission.json marked
 official run and board as any other entry. This form was run once, at the
 freeze of v0.1, and is refused from suite version 0.2: submissions are immutable.
 
-The second form writes one Relay-BP setting that suite.json does not pin, for the
+The second form writes one Relay-BP or VibeLSD setting that suite.json does not pin, for the
 ranked tasks it names, as submissions/baseline-<setting>/ (issue #241). SETTING is a
 Relay-BP decoder of baselines.py, such as relay_nconv5, or a name of the tuning grid,
-such as relay_n1_g035_sf (sweep.tune_name). It chooses nothing: which setting holds
+such as relay_n1_g035_sf (sweep.tune_name), or a VibeLSD one, such as vibelsd_l32_m1, whose
+module goes into the same file. --relay is the option's older name. It chooses nothing: which setting holds
 which record is decided from the measurements.
 
 The third form enters a baseline of suite.json on the ranked tasks it names, from suite
@@ -36,18 +37,23 @@ sys.path.insert(0, str(ROOT / "evaluator"))
 import categories  # noqa: E402
 
 RELAY_NAME = re.compile(r"relay_n([1-9]\d*)_g(\d{3})_(bb|sf)(?:_l([1-9]\d*))?(?:_i([1-9]\d*))?")
+VIBELSD_NAME = re.compile(r"vibelsd_l([1-9]\d*)_m([1-9]\d*)")
+VIBELSD_IMPORT = "        from vibelsd import VibeLSD  # here, so that the pinned baselines never load numba\n"
 
 
-def relay_call(attr):
-    """The relay(...) call that builds the Relay-BP setting `attr`: its line in baselines.py, or what its
-    tuning name says (sweep.tune_name)."""
+def setting_call(attr):
+    """The call that builds the setting `attr`. Relay-BP: its line in baselines.py, or what its tuning name says
+    (sweep.tune_name). VibeLSD: what its name says, vibelsd_l<members>_m<solutions>."""
+    m = VIBELSD_NAME.fullmatch(attr)
+    if m:
+        return f"vibelsd_with(size={m[1]}, stop={m[2]})"
     line = re.search(rf"^{re.escape(attr)} = (relay\(.*\))$", (ROOT / "baselines" / "baselines.py").read_text(), re.M)
     if line:
         return line[1]
     m = RELAY_NAME.fullmatch(attr)
     if not m:
         raise SystemExit(f"{attr}: neither a Relay-BP decoder of baselines/baselines.py nor a tuning name such as "
-                         "relay_n1_g035_sf")
+                         "relay_n1_g035_sf or vibelsd_l32_m1")
     nconv, gamma0, interval, legs, iters = m.groups()
     source = {"bb": "RELAY", "sf": "RELAY_SURFACE"}[interval]  # as baselines.RELAY_INTERVALS
     return (f"relay(stop_nconv={nconv}, gamma0={int(gamma0) / 100}, "
@@ -61,8 +67,14 @@ def decoder_source(attr, max_iter):
     src, n = re.subn(r"max_iter=\d+, schedule=\"serial\"\)", f"max_iter={max_iter}, schedule=\"serial\")", src)
     if n != 1:
         raise SystemExit("could not pin max_iter in baselines.py")
-    if not re.search(rf"^{re.escape(attr)} = ", src, re.M):  # a Relay-BP setting defined after the cut, or nowhere
-        src += f"\n\n{attr} = {relay_call(attr)}\n"
+    if not re.search(rf"^{re.escape(attr)} = ", src, re.M):  # a setting defined after the cut, in a loop, or nowhere
+        call = setting_call(attr)
+        if call.startswith("vibelsd_with("):  # an entry is one file, so vibelsd.py goes into it
+            if src.count(VIBELSD_IMPORT) != 1:
+                raise SystemExit("could not find where baselines.py imports vibelsd.py")
+            src = src.replace(VIBELSD_IMPORT, "")
+            src += "\n\n" + (ROOT / "baselines" / "vibelsd.py").read_text().rstrip() + "\n"
+        src += f"\n\n{attr} = {call}\n"
     return src + f"\n# The entry point named in submission.json.\ndecoder = {attr}\n"
 
 
@@ -103,7 +115,8 @@ def main(argv=None):
     ap.add_argument("--authors", nargs="+", default=["@MathysRennela", "@vprusso"])
     which = ap.add_mutually_exclusive_group()
     which.add_argument("--only", nargs="+", help="write only these baseline names from suite.json; one, with --tasks")
-    which.add_argument("--relay", metavar="SETTING", help="write this Relay-BP setting instead, for --tasks")
+    which.add_argument("--relay", "--setting", dest="relay", metavar="SETTING",
+                       help="write this Relay-BP or VibeLSD setting instead, for --tasks")
     ap.add_argument("--tasks", nargs="+", help="with --relay or --only: the ranked names it enters, <track>.<code>[.1x]")
     args = ap.parse_args(argv)
     if args.relay and not args.tasks or args.tasks and not (args.relay or len(args.only or []) == 1):
@@ -136,7 +149,7 @@ def main(argv=None):
             raise SystemExit(f"submissions/baseline-{name}/ exists already, and a merged entry never changes")
         tracks = {t.split(".", 1)[0] for t in tasks}
         write_entry(name, attr, tasks, tracks.pop() if len(tracks) == 1 else "all",
-                    f"Relay-BP, {attr} = {relay_call(attr)}" if args.relay else settings_of(args.only[0], b, max_iter),
+                    f"{'VibeLSD' if VIBELSD_NAME.fullmatch(attr) else 'Relay-BP'}, {attr} = {setting_call(attr)}" if args.relay else settings_of(args.only[0], b, max_iter),
                     suite, args)
         return
     selected = suite["baselines"]

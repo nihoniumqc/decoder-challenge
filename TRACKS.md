@@ -121,7 +121,7 @@ Those v0.2 added, with the name of each setting in [`baselines/baselines.py`](ba
 | --- | --- | --- |
 | `qldpc-memory.102-8-6` | Relay-BP | `relay_n30_g010_sf` |
 | `qldpc-memory.130-14-6` | Relay-BP | `relaybp` |
-| `color-memory.37-1-7` | Relay-BP | `relaybp` |
+| `color-memory.37-1-7` | Relay-BP | `relay_n10_g065_sf` |
 | `qldpc-memory.72-12-6.1x` | Relay-BP | `relay_nconv5` |
 | `qldpc-memory.56-6-7.1x` | Relay-BP | `relay_nconv5` |
 | `qldpc-memory.48-4-7.1x` | Relay-BP | `relay_n3_g035_bb` |

@@ -11,7 +11,7 @@
   "qldpc-memory.130-14-6.1x|initial": {"id": "baseline-relay-n1-g010-bb", "submission": "baselines", "decoder": "baselines:relay_n1_g010_bb"},
   "qldpc-memory.90-4-9.1x|initial": {"id": "baseline-relay-n1-g035-sf", "submission": "baselines", "decoder": "baselines:relay_n1_g035_sf"},
   "qldpc-memory.104-30-8.1x|initial": {"id": "baseline-relay-n1-g035-sf", "submission": "baselines", "decoder": "baselines:relay_n1_g035_sf"},
-  "color-memory.37-1-7|initial": {"id": "baseline-relaybp-v02", "submission": "baselines", "decoder": "baselines:relaybp"},
+  "color-memory.37-1-7|initial": {"id": "baseline-relay-n10-g065-sf", "submission": "baselines", "decoder": "baselines:relay_n10_g065_sf"},
   "color-memory.37-1-7.1x|initial": {"id": "baseline-relay-nconv1", "submission": "baselines", "decoder": "baselines:relay_nconv1"},
   "qldpc-memory.72-12-6.1x|initial": {"id": "baseline-relay-nconv5", "submission": "baselines", "decoder": "baselines:relay_nconv5"},
   "qldpc-memory.56-6-7.1x|initial": {"id": "baseline-relay-nconv5", "submission": "baselines", "decoder": "baselines:relay_nconv5"},

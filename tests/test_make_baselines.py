@@ -21,7 +21,7 @@ import sweep  # noqa: E402
 
 TASKS = ["qldpc-memory.72-12-6", "qldpc-memory.48-4-7"]
 REVISION = "0" * 40
-SETTINGS = ["relay_nconv1", "relay_nconv5", "relay_n1_g035_sf", "relay_n1_g010_bb"]
+SETTINGS = ["relay_nconv1", "relay_nconv5", "relay_n1_g035_sf", "relay_n1_g010_bb", "vibelsd_l32_m1"]
 
 
 @pytest.fixture
@@ -52,7 +52,8 @@ def test_a_written_entry_passes_the_checks_and_decodes_like_baselines_py(root, t
     assert F.check_dir(str(d), F.ranked_tasks()) == []
     sub = json.loads((d / "submission.json").read_text())
     assert sub["baseline"] is True and sub["task_ids"] == [f"{t}@0.2.0" for t in TASKS]
-    assert f"{setting} = relay(" in sub["description"] and sub["track_id"] == "qldpc-memory"
+    call = "vibelsd_with(" if setting.startswith("vibelsd") else "relay("
+    assert f"{setting} = {call}" in sub["description"] and sub["track_id"] == "qldpc-memory"
     dem, dets = model
     dem.to_file(tmp_path / "m.dem")
     np.save(tmp_path / "dets.npy", dets)
@@ -92,6 +93,14 @@ def test_every_relay_setting_is_written_with_its_own_parameters(model, monkeypat
             baselines.RELAY, **kw, gamma_dist_interval=baselines.RELAY_INTERVALS[s["interval"]])
 
 
+def test_a_vibelsd_entry_is_one_file_with_the_settings_its_name_says():
+    source = make_baselines.decoder_source("vibelsd_l32_m1", 30)
+    assert "from vibelsd import" not in source and "class VibeLSD:" in source
+    assert source.endswith("\nvibelsd_l32_m1 = vibelsd_with(size=32, stop=1)\n\n"
+                           "# The entry point named in submission.json.\ndecoder = vibelsd_l32_m1\n")
+    assert "class VibeLSD:" not in make_baselines.decoder_source("relay_n10_g065_sf", 30)
+
+
 def test_the_pinned_baselines_get_no_extra_line():
     source = make_baselines.decoder_source("relaybp", 30)
     before = (ROOT / "baselines" / "baselines.py").read_text().split("\n# Variants for the freeze measurements")[0]
@@ -109,7 +118,7 @@ def test_the_1x_names_can_be_entered_once_the_suite_ranks_them(root):
     assert sub["task_ids"] == [TASKS[0] + ".1x@0.2.0"]
 
 
-@pytest.mark.parametrize("name", ["relay_n1_g35_sf", "relay_n0_g035_sf", "relay_n1_g035_xx", "bplsd_cs7", "nothing"])
+@pytest.mark.parametrize("name", ["relay_n1_g35_sf", "relay_n0_g035_sf", "relay_n1_g035_xx", "bplsd_cs7", "vibelsd_l0_m1", "nothing"])
 def test_a_name_that_is_no_relay_setting_is_refused(root, name):
     with pytest.raises(SystemExit, match="neither a Relay-BP decoder"):
         write(root, name)

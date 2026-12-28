@@ -67,6 +67,8 @@ def method_name(key):
     name = key[len("baseline-"):]
     if re.fullmatch(r"relay-n[a-z0-9-]*", name):  # a Relay-BP setting of its own (freeze/make_baselines.py --relay)
         return "Relay-BP " + name[len("relay-"):].replace("-", "_")
+    if re.fullmatch(r"vibelsd-l\d+-m\d+", name):
+        return "VibeLSD " + name[len("vibelsd-"):].replace("-", "_")
     return BASELINE_METHODS.get(re.sub(r"-v\d+$", "", name))  # baseline-<name>-v02 is that baseline from suite version 0.2
 
 
