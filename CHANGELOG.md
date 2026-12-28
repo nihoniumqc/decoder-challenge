@@ -31,6 +31,7 @@ Not in force. These changes apply once `version` in `suite/suite.json` is 0.2.0 
 ### Running a decoder
 
 - Public compiled packages can be added to the worker image on request, if they meet the conditions in RULES.md. Submitted native code and custom images stay out ([#150](https://github.com/unitaryfoundation/decoder-challenge/issues/150)). A package's wheel may need glibc up to 2.36, which is what the image has ([#279](https://github.com/unitaryfoundation/decoder-challenge/issues/279)).
+- The worker image adds `onnxruntime` 1.28.0, for small neural decoders on the CPU, with the two packages it needs, `flatbuffers` 26.12.11 and `protobuf` 7.37.1. No package already in the image changes version ([#214](https://github.com/unitaryfoundation/decoder-challenge/issues/214)).
 - An entry that is itself the reigning record of a task it does not claim, as a baseline can be, is decoded once there, and that decode is also the reigning record's row ([#259](https://github.com/unitaryfoundation/decoder-challenge/issues/259)).
 - Several baselines that claim nothing can run together on one set of fresh shots. Claims keep a run and shots of their own ([#259](https://github.com/unitaryfoundation/decoder-challenge/issues/259)).
 - On a task an entry does not claim, the reigning record is not decoded. No verdict reads that decode. The entry's page shows the record's rate from its own run and says that the shots differ ([#218](https://github.com/unitaryfoundation/decoder-challenge/issues/218)).
