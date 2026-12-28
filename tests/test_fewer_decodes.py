@@ -1,5 +1,5 @@
 """What an official run no longer decodes from suite version 0.2 (RULES.md, "What v0.2 does not decode"): the reigning
-record on a task the entry does not claim, and 12 of the 16 shards of a baseline without the record at 1x."""
+record on a task the entry does not claim, and 12 of the 16 shards of a baseline without the record."""
 
 import json
 import shutil
@@ -38,9 +38,11 @@ def plan_of(tmp, version, baseline, claims=(), sid="my-decoder", names=(T, FAST)
 
 
 @pytest.mark.parametrize("baseline, claims, sid, shards", [
-    (True, (), "my-decoder", {T: 16, FAST: 4}),       # a baseline without the record
-    (True, (), HOLDER, {T: 16, FAST: 16}),            # the holder of the 1x record
-    (True, (FAST,), "my-decoder", {T: 16, FAST: 16}),  # a claim always gets every shard
+    (True, (), "my-decoder", {T: 4, FAST: 4}),          # a baseline without the record
+    (True, (), HOLDER, {T: 4, FAST: 16}),               # the holder of the 1x record
+    (True, (), "baseline-relaybp", {T: 16, FAST: 4}),   # the holder of the 10x record
+    (True, (FAST,), "my-decoder", {T: 4, FAST: 16}),    # a claim always gets every shard
+    (True, (T,), "my-decoder", {T: 16, FAST: 4}),
     (False, (), "my-decoder", {T: 1, FAST: 1}),
     (False, (FAST,), "my-decoder", {T: 1, FAST: 16})])
 def test_the_shards_of_each_kind_of_entry(tmp_path, board, capsys, baseline, claims, sid, shards):  # noqa: F811
@@ -61,12 +63,16 @@ def test_a_new_holder_of_a_1x_record_leaves_the_old_one_with_four_shards(tmp_pat
     doc = json.loads((board / "leaders.json").read_text())
     doc["leaders"][f"{FAST}|general"] = {"id": "x", "submission": "submissions/x", "decoder": "m:d"}
     (board / "leaders.json").write_text(json.dumps(doc))
-    assert prepare(tmp_path / "candidate", tmp_path, sid=HOLDER)["shards"] == {T: 16, FAST: 4}
+    assert prepare(tmp_path / "candidate", tmp_path, sid=HOLDER)["shards"] == {T: 4, FAST: 4}
 
 
 def test_a_suite_with_few_shards_never_gives_a_baseline_more():
-    assert categories.baseline_shards(dict(LIVE, shards=3), FAST) == 3
-    assert categories.baseline_shards(LIVE, FAST) == 4 and categories.baseline_shards(LIVE, T) == 16
+    s = suite()
+    assert categories.baseline_shards(dict(s, shards=3), FAST) == 3
+    assert categories.baseline_shards(dict(s, shards=3), T) == 3
+    assert categories.baseline_shards(s, FAST) == 4 and categories.baseline_shards(s, T) == 4
+    # Before 0.2, every baseline gets all shards on the task page as well as in the plan.
+    assert categories.baseline_shards(LIVE, T) == 16
 
 
 # ---------------------------------------------------------------- the envelope
@@ -202,8 +208,10 @@ def test_a_shared_run_at_1x_compares_the_shards_both_baselines_decoded(world, ca
     assert f"({f:,} / 2,400)" in page(tmp, BPLSD)[0] and f < holder["claimant"]["pooled"]["failures"]
 
 
-def test_the_task_page_gives_a_1x_baselines_shards(tmp_path, monkeypatch):
-    b = {"suite": suite(), "status": "frozen"}
+def test_the_task_page_gives_a_baselines_shards(tmp_path, monkeypatch):
     monkeypatch.setattr(site_pages, "detection_rows", lambda *a: [])
-    rows = ["".join(site_pages.draft_figures(b, n)) for n in (T, FAST)]
-    assert "4 for a baseline" not in rows[0] and "; 4 for a baseline that does not hold the record" in rows[1]
+    v02 = {"suite": suite(), "status": "frozen"}
+    rows = ["".join(site_pages.draft_figures(v02, n)) for n in (T, FAST)]
+    assert all("; 4 for a baseline that does not hold the record" in r for r in rows)
+    v01 = {"suite": LIVE, "status": "frozen"}
+    assert "4 for a baseline" not in "".join(site_pages.draft_figures(v01, T))

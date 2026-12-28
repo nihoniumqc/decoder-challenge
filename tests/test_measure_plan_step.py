@@ -49,3 +49,7 @@ def test_the_plan_step_sets_every_output(phase, reads, stage, tmp_path):
     assert out["phase"] == phase and out["reads_runs"] == reads and out["stage"] == stage
     if phase == "sweep":
         assert out["source_run"] and out["timing_run"] and out["timing_run_2"] == ""
+
+
+def test_measure_workflow_caps_parallel_jobs_at_ten():
+    assert re.findall(r"^      max-parallel: (\d+)$", TEXT, re.M) == ["10", "10"]
