@@ -298,7 +298,7 @@ def shared_record(board, env, task):
     baseline of the same run (official.py shared). (id, None) while that result is not on the board, or if it
     was replaced by one on other shots; None for any other result.
 
-    In the 1x category the record has more shards than the other baselines (official.py shard_count). The row
+    From v0.2 the record has more shards than the other baselines (official.py shard_count). The row
     is then the sum over the shards that both decoded."""
     where = (((env.get("claim") or {}).get("shared_run") or {}).get("records") or {}).get(task)
     if not where:

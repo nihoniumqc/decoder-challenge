@@ -237,7 +237,7 @@ def reigning(leaders, task, regime):
 def shard_count(suite, task, claimed, baseline, holds_record):
     """How many shards decode an entry on ``task``. A claimed task gets all of the suite's, since the paired test
     needs them. An unclaimed one is not tested, so it gets one. A baseline gets all of them, claimed or not: its
-    rate is what claims are read against. From suite version 0.2, one that holds no record gets fewer in the 1x
+    rate is what claims are read against. From suite version 0.2, one that holds no record gets fewer in either
     category (categories.baseline_shards)."""
     if not claimed and not baseline:
         return 1

@@ -205,3 +205,4 @@ def test_the_workflow_offers_every_stage_and_the_configs_it_checks():
         assert (ROOT / "freeze" / f"{name}.json").is_file()
     assert "options: [scout, scout_ranked, scout_color, scout_v01]" in text
     assert "in scout|scout_ranked|scout_color|scout_v01)" in text
+    assert "      max-parallel: 10\n" in text and "max-parallel: 20" not in text

@@ -61,7 +61,7 @@ The surface-code models have their errors decomposed into edges, so matching dec
 | `qldpc-memory.104-30-8.1x` | 740 | 9,000 s |
 | `color-memory.37-1-7.1x` | 4,500 | 9,000 s |
 
-A claimed task is decoded as 16 shards of this budget, pooled before the test, and so is every task of a baseline; an unclaimed task gets one. A baseline that does not hold the record gets 4 in the 1x time category ([`RULES.md`](RULES.md), "How it runs").
+A claimed task is decoded as 16 shards of this budget, pooled before the test, and so is a task on which a baseline holds the record. On any other task a baseline gets 4, in either time category, and an unclaimed task of any other entry gets one ([`RULES.md`](RULES.md), "How it runs").
 
 The cap covers compile and decode for both bases of one shard. In the 10x category each official job calibrates it on its own runner, as 10× the wall-clock of serial BP+LSD-0 on the task's shot budget, held to at most 1.5× the nominal cap. The budgets of the four v0.1 tasks at 10x are what 10× serial BP+LSD-0 decodes in 9,000 s on the median runner of the freeze timing. The others follow the rule in [`scouting/v02/RANKED.md`](scouting/v02/RANKED.md). The decoder runs on one CPU with 4,096 MB of memory and no network. [`RULES.md`](RULES.md), "How it runs" and "Shot budgets", gives the details. "Shot budgets" there also gives the minimum detectable effect of each task.
 

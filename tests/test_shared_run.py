@@ -73,7 +73,8 @@ def test_only_the_baseline_that_holds_a_record_decodes_it(tmp_path, board, capsy
     for entry in shared["include"]:
         sid, (plan, matrix, leader) = entry["submission_id"], prepare(tmp_path, capsys, entry)
         plan = json.loads(plan.read_text())
-        assert len(matrix) == 16 * len(plan["tasks"]) <= 256 and leader == []
+        expected = sum(16 if t in plan.get("own_records", []) else 4 for t in plan["tasks"])
+        assert len(matrix) == expected <= 256 and leader == []
         assert len({(j["task"], j["shard"]) for j in matrix}) == len(matrix)
         own.update({t: sid for t in plan.get("own_records", [])})
         # The result with the record's row is named exactly when the holder takes part and is another entry.

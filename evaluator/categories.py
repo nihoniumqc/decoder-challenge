@@ -31,7 +31,7 @@ import re
 
 SINCE = (0, 2)
 DEFAULT = "10x"
-CATEGORIES = {"10x": {"multiplier": 10, "mean_limit": None, "baseline_shards": None},
+CATEGORIES = {"10x": {"multiplier": 10, "mean_limit": None, "baseline_shards": 4},
               "1x": {"multiplier": 1.5, "mean_limit": 1.05, "baseline_shards": 4}}
 
 
@@ -101,6 +101,8 @@ def multiplier(name):
 
 def baseline_shards(suite, name):
     """How many shards decode a baseline that neither claims `name` nor holds its reigning record."""
+    if not in_force(suite["version"]):
+        return suite["shards"]
     few = CATEGORIES[category_of(name)]["baseline_shards"]
     return min(few or suite["shards"], suite["shards"])
 
