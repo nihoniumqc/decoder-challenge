@@ -79,7 +79,7 @@ The shot count there is only an example. For each task that is ranked in the 1x 
 - **First record.** Add `<track>.<code>.1x|initial` to `board/leaders.json`: the best pinned baseline that keeps to the 1x limit. `evaluator/official.py prepare` refuses to start a run on a task with no budget, cap or initial record.
 - **One category only.** To rank a task in the 1x category alone, put `"time_categories": ["1x"]` on both of its entries under `tasks`.
 
-GitHub starts at most 256 jobs from one matrix, and a baseline takes 16 shards of every task it names in the 10x category. In the 1x category it takes 4, or 16 where it holds the reigning record (`baseline_shards` in `evaluator/categories.py`). `prepare` refuses an entry that needs more than 256. Split such a baseline by task or by category: the duplicate check refuses the same decoder twice on one task in the same category.
+GitHub starts at most 256 jobs from one matrix. From v0.2, a baseline takes 4 shards of every task it enters, or 16 where it holds the reigning record or claims the task (`baseline_shards` in `evaluator/categories.py`). `prepare` refuses an entry that needs more than 256. Split such a baseline by task or by category: the duplicate check refuses the same decoder twice on one task in the same category.
 
 **Early stop, from suite version 0.2.** `prepare` pins the known failure rate of the reigning record on each claimed task, from `board/results/` on `main` (`evaluator/early_stop.py`). It counts only results under the same task version. After a new suite version, no claim stops early on a task until its record has an official result under that version, so run the baselines first. `known_rates` in the plan says why where there is no rate. `freeze/early_stop_sim.py` gives the figures quoted in [`RULES.md`](RULES.md): run it again if the margin or the shot budgets change.
 
@@ -169,6 +169,17 @@ gh workflow run official-baselines.yml --ref main -f entries="${entries# }"
 The freeze measurements in `freeze/` (timing, the pilot, the main run and the baseline-strength sweep) are run by the `measure` workflow on `measure/` branches. Their receipts stay in the workflow's artifacts and are never committed. `freeze/main_run.json` records the best baseline's figures on each task, which the board uses until that baseline has an official result.
 
 The v0.2 scouting runs ([#186](https://github.com/unitaryfoundation/decoder-challenge/issues/186)) are separate: `freeze/scout.py` runs candidate codes that are not in the suite, with the codes, rates and shots in `freeze/scout.json`. The `scout` workflow runs them on `scout/` branches, `scout/pilot-<n>` first and then `scout/scout-<n>`, at the rates picked from the pilot. `--config` reads another file instead: `freeze/scout_color.json` tunes and times the baselines of the 2D color code task ([#181](https://github.com/unitaryfoundation/decoder-challenge/issues/181)), whose circuits `suite/color_code.py` generates. The workflow runs it by hand, in the same stages as the next one. `freeze/scout_ranked.json` tunes Relay-BP on the four new ranked codes ([#215](https://github.com/unitaryfoundation/decoder-challenge/issues/215)). Start its stages by hand, in this order: `scout` compares every setting, `confirm` repeats the picks on fresh shots, and `timing` runs them in the worker container. The last two plan no job until the picks are filled in.
+
+## Runner usage and budgets
+
+GitHub-hosted runners are shared by every repository in the organization and are subject to GitHub's terms against excessive usage on public repositories ([#265](https://github.com/unitaryfoundation/decoder-challenge/issues/265)). Keep runner use limited to work that genuinely needs GitHub's runners:
+
+- **What runs on GitHub:** official evaluations (`.github/workflows/official.yml` and `.github/workflows/official-baselines.yml`) and minimal container timing runs needed to size `shots_per_basis` and verify `1x` margins against the hosted CPU fleet.
+- **What runs off GitHub:** accuracy scouting, rate pilots, hyperparameter tuning grids, confirm stages and literature comparisons. Run those locally or on a cluster instead of dispatching `scout.yml` or `measure.yml` on GitHub.
+- **Unofficial budget (`scout.yml`, `measure.yml`):** target at most 25 machine-hours per suite release, for container timing only. Any unofficial GitHub run expected to exceed 20 machine-hours needs explicit maintainer approval in a `long run` issue stating why it cannot run locally.
+- **Suite freeze budget:** target at most 400 to 450 machine-hours for the combined official baseline runs of a major suite version (hard review gate above 500 machine-hours). Use `.github/workflows/official-baselines.yml` so shared shots and single record decodes apply.
+- **Submissions:** no fixed machine-hour cap beyond the attempt limit, early stop and unclaimed-run rules; maintainers space out large multi-task claims (above 200 machine-hours) when the organization queue is busy.
+- **Concurrency:** `official.yml` runs at most 20 jobs per matrix, and `scout.yml` and `measure.yml` run at most 10. Do not start an unofficial `scout` or `measure` run while an official run is active.
 
 ## Handling a submission
 

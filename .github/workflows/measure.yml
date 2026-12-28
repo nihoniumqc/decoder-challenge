@@ -86,7 +86,7 @@ jobs:
     timeout-minutes: 350
     strategy:
       fail-fast: false
-      max-parallel: 20
+      max-parallel: 10
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
       - &checkout
@@ -171,7 +171,7 @@ jobs:
       actions: read  # the main run's arrays and its merged receipts
     strategy:
       fail-fast: false
-      max-parallel: 20
+      max-parallel: 10
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
       - *checkout
