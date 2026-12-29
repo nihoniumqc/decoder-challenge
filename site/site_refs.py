@@ -219,7 +219,7 @@ def references_page(status, root=ROOT):
               description="The papers and tools the Decoder Challenge cites.")]
     P.append(draft_banner(status))
     P.append(page_hero("References", "The papers and tools the challenge's tasks, baselines and rules rest on.",
-                       current="references.html"))
+                       current="references.html", crumbs=(("Board", "index.html"), ("References", None))))
     P.append("<main class=wrap id=main tabindex=-1>")
     P.append('<p style="color:var(--mut);max-width:60ch">The machine-readable source is '
              f'<a href="{REPO}/refs.bib">refs.bib</a>.</p>')
