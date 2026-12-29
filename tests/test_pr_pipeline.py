@@ -305,14 +305,16 @@ def test_every_planned_check_exists_and_is_trusted():
 
 
 def test_runner_fails_a_missing_check_and_reports_every_failure(tmp_path, monkeypatch, capsys):
-    args = type("A", (), {"root": "x", "base": "origin/main", "author": "a", "body_file": "b"})()
+    body = tmp_path / "b"
+    body.write_text("ok\n")
+    args = type("A", (), {"root": "x", "base": "origin/main", "author": "a", "body_file": str(body)})()
     plan = run_pr_checks.plan(args)
     # In this fake checkout the first check fails, the second passes and every later one is missing.
     (tmp_path / plan[0][1]).write_text("import sys; sys.exit(1)\n")
     (tmp_path / plan[1][1]).write_text("import sys; sys.exit(0)\n")
     monkeypatch.setattr(run_pr_checks, "HERE", tmp_path)
     monkeypatch.setattr(run_pr_checks, "maintainers", lambda path: ["someone"])
-    code = run_pr_checks.main(["--root", "r", "--author", "a", "--body-file", "b"])
+    code = run_pr_checks.main(["--root", "r", "--author", "a", "--body-file", str(body)])
     out = capsys.readouterr().out
     assert code == 1
     assert plan[0][0] in out and "FAILED (exit 1)" in out

@@ -711,3 +711,36 @@ def test_a_github_merge_line_names_a_branch_not_a_repository():
     # A repository named anywhere else in the message is still caught.
     named = cleaned + f"\nSee {org}/some-private-repo for details."
     assert C.unlisted_repositories(C.GITHUB_MERGE_LINE.sub(r"\1<owner>/\2", named))
+
+
+def test_a_missing_body_file_fails_closed(tmp_path, capsys):
+    assert check_prose.main(["--root", str(tmp_path), "--body-file", str(tmp_path / "absent.md")]) == 1
+    assert "body file does not exist" in capsys.readouterr().out
+
+
+def test_run_pr_checks_missing_body_file_fails_closed(tmp_path, capsys):
+    import run_pr_checks
+
+    assert run_pr_checks.main(["--root", str(tmp_path), "--author", "t",
+                               "--body-file", str(tmp_path / "absent.md")]) == 1
+    assert "body file does not exist" in capsys.readouterr().out
+
+
+def test_a_relative_path_escaping_the_tree_does_not_resolve(tree):
+    assert not check_prose.resolves("../../etc/passwd", str(tree), near=".")
+    assert problems_for("see `../../outside-tree.py`", tree) == ["path does not exist in this tree"]
+
+
+def test_a_relative_path_within_the_tree_still_resolves(tree):
+    assert check_prose.resolves("../evaluator/stats.py", str(tree), near="notes")
+
+
+def test_a_diff_line_looking_like_a_header_does_not_hijack_the_path(tmp_path, capsys):
+    root, git = _git_repo(tmp_path)
+    (root / "a.md").write_text(f"++ b/fake/file.py\n{UNLISTED_REPO}\n")
+    git("add", "-A")
+    git("commit", "-qm", "add a")
+    assert _run_diff_mode(root) == 1
+    out = capsys.readouterr().out
+    assert "a.md (added line)" in out
+    assert "fake/file.py" not in out
