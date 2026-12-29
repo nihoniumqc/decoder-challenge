@@ -14,6 +14,9 @@ A task of the file:
     bases            {"X": {...}, "Z": {...}}, or one of them. Each holds that basis's own keys, such as source
                      or redundancy
     noise, source, redundancy, dem_options, emlint   optional, for every basis, as suite/build.py reads them
+    reference_cap_seconds   optional: the reference's time limit on this task, instead of the file's own
+    budgets          optional: {"0.3": {"shots_per_basis": ..., "reference_cap_seconds": ...}}, what replaces the
+                     task's own from that suite version on. Either may be left out
     sampling         optional: {"p": ..., "noise": ..., "dem_options": ...}. The shots then come from the same
                      circuit under this noise, and the decoder still gets the model of the task's own. Only p is
                      required. noise and dem_options are not taken from the task: left out, they are the defaults.
@@ -25,6 +28,8 @@ import json
 import pathlib
 import re
 
+import held_out
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 TASKS = ROOT / "suite" / "reported.json"
 MANIFEST = ROOT / "suite" / "REPORTED_MANIFEST.json"
@@ -35,6 +40,8 @@ NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*\.[a-z0-9]+(-[a-z0-9]+)*")
 REQUIRED = {"name", "about", "track", "code", "p", "shots_per_basis", "bases"}
 BUILD_KEYS = {"noise", "source", "redundancy", "dem_options", "emlint"}
 SAMPLING_KEYS = {"p", "noise", "dem_options"}
+BUDGET_KEYS = {"shots_per_basis", "reference_cap_seconds"}
+OPTIONAL = BUILD_KEYS | {"sampling", "reference_cap_seconds", "budgets"}
 
 
 def check(entry, ranked=()):
@@ -45,13 +52,16 @@ def check(entry, ranked=()):
     if name in ranked:
         raise SystemExit(f"suite/reported.json: {name} is a task of suite.json")
     keys, bases, sampling = set(entry), entry.get("bases"), entry.get("sampling")
-    if REQUIRED - keys or keys - REQUIRED - BUILD_KEYS - {"sampling"}:
+    if REQUIRED - keys or keys - REQUIRED - OPTIONAL:
         raise SystemExit(f"{name}: missing keys {sorted(REQUIRED - keys)}, "
-                         f"unknown keys {sorted(keys - REQUIRED - BUILD_KEYS - {'sampling'})}")
+                         f"unknown keys {sorted(keys - REQUIRED - OPTIONAL)}")
     if not bases or set(bases) - {"X", "Z"} or any(set(own) - BUILD_KEYS for own in bases.values()):
         raise SystemExit(f"{name}: bases must hold X, Z or both, each with keys of {sorted(BUILD_KEYS)} only")
     if sampling is not None and ("p" not in sampling or set(sampling) - SAMPLING_KEYS):
         raise SystemExit(f"{name}: sampling needs p, and may add only {sorted(SAMPLING_KEYS - {'p'})}")
+    for version, own in entry.get("budgets", {}).items():
+        if not re.fullmatch(r"\d+\.\d+", version) or not own or set(own) - BUDGET_KEYS:
+            raise SystemExit(f"{name}: budgets maps a version such as \"0.3\" to some of {sorted(BUDGET_KEYS)}")
 
 
 def load():
@@ -121,6 +131,13 @@ def for_run(tracks, regime, declared, doc=None):
     own = {r["dem_sha256"] for tid, r in json.loads(SUITE_MANIFEST.read_text())["tasks"].items()
            if tid.rsplit("-", 2)[0] in declared}
     return [e["name"] for e in on_track if all(pinned[n["id"]]["dem_sha256"] in own for n, _ in models(e))]
+
+
+def budget(entry, suite_version, doc=None):
+    """(shots per basis, the reference's time limit in seconds) of a task under this suite version."""
+    own = {"reference_cap_seconds": (doc or load())["reference_cap_seconds"], **entry,
+           **(held_out.latest(entry.get("budgets", {}), suite_version) or {})}
+    return own["shots_per_basis"], own["reference_cap_seconds"]
 
 
 def unit(name):

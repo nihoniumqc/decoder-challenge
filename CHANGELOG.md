@@ -4,6 +4,19 @@ One section per suite version, newest first. It lists what changes how a result 
 
 A version is frozen by the commit that sets `frozen` in `suite/suite.json`, and its section here names the pull request. The `official/<id>/<run>` tags are not versions: each holds the archived arrays of one official run.
 
+## 0.3.0, planned
+
+Not in force. These changes apply once `version` in `suite/suite.json` is 0.3.0 or later.
+
+### Reported-only tasks and held-out codes
+
+- Two slow reported-only tasks get three times the shots, and the reference decoder 30 minutes for them instead of 10: 600 shots per basis on `noncss-memory.108-12-6` and 1,350 on `si1000.30-4-6` ([#296](https://github.com/unitaryfoundation/decoder-challenge/issues/296)).
+- Each held-out `qldpc-memory` code has a shot budget of its own, sized to its speed: 100 to 1,000 shots per basis instead of 200 for all, about 550 on average. The time limits do not change ([#296](https://github.com/unitaryfoundation/decoder-challenge/issues/296)).
+
+### Time categories
+
+- On a 1x budget under 650 shots per basis, the calibration decodes at least 100 shots per basis instead of 300, so that a slower code fits in one job. No task of version 0.2 has so small a 1x budget, and the 10x cap does not change ([#296](https://github.com/unitaryfoundation/decoder-challenge/issues/296)).
+
 ## 0.2.0, planned
 
 Not in force. These changes apply once `version` in `suite/suite.json` is 0.2.0 or later. Results judged under an earlier version keep their verdicts. [RULES.md](RULES.md) ("From v0.1 to v0.2") says what else carries over ([#218](https://github.com/unitaryfoundation/decoder-challenge/issues/218)).
