@@ -60,20 +60,27 @@ def run_link(url, text="run"):
     return f"<a href='{href}'>{text}</a>" if href else "-"
 
 
-def board_table(cols, rows, label):
+def board_table(cols, rows, label, toggle=None):
     """A board table in its horizontal-scroll wrapper, which ``label`` names for a screen reader and which
     takes keyboard focus, so that a table wider than the page can be scrolled without a mouse.
 
     ``cols`` is a list of (header HTML, plain-text label, class); every cell
     carries its column's label as ``data-label`` for the narrow-screen card
     layout. ``rows`` is a list of cell-HTML lists; a plain string in it is a
-    divider, one cell across the whole table.
+    divider, one cell across the whole table. With ``toggle``, an id for the page, the columns whose class
+    has "sec" are hidden until the checkbox above the table is ticked. The stylesheet does it, with no script.
     """
+    cols = [(h, lab, f"'{c}'" if " " in c else c) for h, lab, c in cols]
     head_cells = "".join(f"<th{f' class={c}' if c else ''}>{h}</th>" for h, _, c in cols)
     body = "".join(f"<tr class=divider><td colspan={len(cols)}><div>{row}</div></td></tr>" if isinstance(row, str) else
                    "<tr>" + "".join(f"<td data-label='{esc(lab)}'{f' class={c}' if c else ''}>{cell}</td>"
                                     for (_, lab, c), cell in zip(cols, row)) + "</tr>" for row in rows)
-    return (f"<div class=boardwrap tabindex=0 role=region aria-label='{esc(label)}'><table class=board><thead><tr>{head_cells}</tr></thead>"
+    box = ""
+    if toggle:
+        names = ", ".join(h for h, _, c in cols if "sec" in c)
+        box = (f"<input type=checkbox class=coltoggle id={toggle}><label for={toggle}>Show more columns "
+               f"<span class=note>({names})</span></label>")
+    return (f"{box}<div class=boardwrap tabindex=0 role=region aria-label='{esc(label)}'><table class=board><thead><tr>{head_cells}</tr></thead>"
             f"<tbody>{body}</tbody></table></div>")
 
 
@@ -109,9 +116,11 @@ def regime_label(regime):
     return regime.replace("_", "-")
 
 
-def _shell(title, path, lead, status, rel, description=None):
+def _shell(title, path, lead, status, rel, description=None, crumbs=()):
+    """The page's head, banner and hero. ``crumbs`` are the (name, link) pages between the board and this one."""
+    trail = () if path == "" else (("Board", f"{rel}index.html"), *crumbs, (title, None))
     return [head(f"{title} | Decoder Challenge" if title != "Decoder Challenge" else title, rel=rel,
-                 path=path, description=description), draft_banner(status), page_hero(esc(title), lead, rel, "index.html" if path == "" else path)]
+                 path=path, description=description), draft_banner(status), page_hero(esc(title), lead, rel, "index.html" if path == "" else path, trail)]
 
 
 def _close(rel=""):
@@ -169,8 +178,8 @@ def per_basis(result):
 
 BOARD_COLS = [("Entry", "Entry", ""), ("Level", "Level", ""), ("Block LFR<br>95% interval", "Block LFR, 95% interval", "num"),
               ("Failures / shots", "Failures / shots", "num"),
-              ("Per basis", "Per basis", ""), ("&epsilon;<sub>r</sub>", "\u03b5_r", "num"), ("Q", "Q", "num"),
-              ("Time", "Time", "num"), ("Peak MB", "Peak MB", "num"), ("Authors", "Authors", "")]
+              ("Per basis", "Per basis", "sec"), ("&epsilon;<sub>r</sub>", "\u03b5_r", "num sec"), ("Q", "Q", "num sec"),
+              ("Time", "Time", "num"), ("Peak MB", "Peak MB", "num sec"), ("Authors", "Authors", "")]
 
 
 def times(x):
@@ -272,7 +281,7 @@ def regime_tables(board, task, rel=""):
             divider = (UNRANKED + (UNCLAIMED if unclaimed else "")
                        + (APART if any(record_apart(board, e, task) for e in unclaimed) else ""))
             P.append(board_table(BOARD_COLS, rows[0] + ([divider] if unranked else []) + rows[1],
-                                 f"{regime_label(regime).capitalize()} entries"))
+                                 f"{regime_label(regime).capitalize()} entries", toggle=f"more-columns-{regime_label(regime)}"))
         else:
             P.append("<p class=note>No valid entries yet.</p>")
         P.append(progress_chart(board, task, regime))
@@ -586,7 +595,7 @@ def home_page(board):
     for track, desc in TRACKS.items():
         if not any(t["track"] == track for t in board["tasks"].values()):
             continue  # color-memory has no task before suite version 0.2
-        P.append(f"<h2>{esc(TRACK_TITLES[track])}</h2><p>{esc(desc)}</p><div class=taskgrid>")
+        P.append(f"<section class=track id={esc(track)}><h2>{esc(TRACK_TITLES[track])}</h2><p>{esc(desc)}</p><div class=taskgrid>")
         for name, t in board["tasks"].items():
             if t["track"] != track:
                 continue
@@ -607,16 +616,17 @@ def home_page(board):
                      f"{category_label(board, name)}</a></h3>"
                      f"<p>{esc(CODE_TEXT.get(t['code'], ''))} {esc(t['code'].split('-')[2])} rounds, X and Z "
                      "memory.</p>"
-                     "<dl class=facts>"
-                     f"<dt>Role</dt><dd>{'reference' if t['role'] == 'reference' else 'ranked'}</dd>"
-                     f"<dt>Code</dt><dd>{code_size(t['code'])}</dd>"
-                     + "".join(draft_figures(board, name)) + "".join(lead_rows) +
+                     "<dl class=facts>" + "".join(lead_rows) +
                      f"<dt>Valid entries</dt><dd>{split(n_valid)}</dd>"
                      f"<dt>Significant records</dt><dd>{split(n_sig)}</dd>"
                      "</dl>"
                      + ("<p class=note>Rates come from different shots. Only a paired test on the same shots replaces "
-                        "the leader.</p>" if not_leaders else "") + "</div>")
-        P.append("</div>")
+                        "the leader.</p>" if not_leaders else "")
+                     + "<details class=more><summary>Task details</summary><dl class=facts>"
+                     f"<dt>Role</dt><dd>{'reference' if t['role'] == 'reference' else 'ranked'}</dd>"
+                     f"<dt>Code</dt><dd>{code_size(t['code'])}</dd>"
+                     + "".join(draft_figures(board, name)) + "</dl></details></div>")
+        P.append("</div></section>")
     baselines = []
     for sid in board["order"]:
         e = board["entries"][sid]
@@ -672,7 +682,8 @@ def task_page(board, name):
     t = board["tasks"][name]
     rel = "../"
     P = _shell(f"{code_name(t['code'])} at p = {t['p']}{category_label(board, name)}", f"tasks/{name}.html",
-               f"{esc(CODE_TEXT.get(t['code'], ''))} {esc(TRACKS[t['track']])}", board["status"], rel)
+               f"{esc(CODE_TEXT.get(t['code'], ''))} {esc(TRACKS[t['track']])}", board["status"], rel,
+               crumbs=[(TRACK_TITLES[t["track"]], f"{rel}index.html#{t['track']}")])
     P.append("<main class=wrap id=main tabindex=-1><h2>Task</h2><dl class=facts>"
              f"<dt>Task id</dt><dd><code>{esc(name)}</code></dd>"
              f"<dt>Code</dt><dd>{code_link(t)}</dd>"
@@ -721,24 +732,40 @@ def _fault_rates(gate):
     return " &middot; ".join(parts)
 
 
-def _check_detail(name, v):
-    status = "passed" if v.get("passed") else "failed"
-    text = f"{status}: {esc(v['reason'])}" if v.get("reason") else status
+def _check_rates(name, v):
+    """The pass rates behind a check that decodes single faults, as HTML, or "" for any other check."""
     if name not in ("known_answer", "out_of_suite_qldpc", "out_of_suite_color"):
-        return text
+        return ""
+    lines = []
     rates = _fault_rates(v)
     if rates:
         bar = v.get("bar")
-        bar_s = f" (bar {_pct(bar)})" if isinstance(bar, (int, float)) else ""
-        text = f"{text}{bar_s}: {rates}"
+        lines.append((f"Bar {_pct(bar)}: " if isinstance(bar, (int, float)) else "") + rates)
     for task, gate in sorted((v.get("tasks") if isinstance(v.get("tasks"), dict) else {}).items()):
         if isinstance(gate, dict):
             own = _fault_rates(gate) or esc(str(gate.get("reason") or "no result"))
-            text += f"<br>{esc(task)}: {'passed' if gate.get('passed') else 'failed'}: {own}"
+            lines.append(f"{esc(task)}: {'passed' if gate.get('passed') else 'failed'}: {own}")
     for track, p in sorted((v.get("pooled") if isinstance(v.get("pooled"), dict) else {}).items()):
-        text += (f"<br>{esc(track)}, all sampled faults together: {'passed' if p.get('passed') else 'failed'}: "
-                 f"{_pct(p['correct'] / p['faults'])} ({p['correct']:,} of {p['faults']:,})")
-    return text
+        lines.append(f"{esc(track)}, all sampled faults together: {'passed' if p.get('passed') else 'failed'}: "
+                     f"{_pct(p['correct'] / p['faults'])} ({p['correct']:,} of {p['faults']:,})")
+    return "<br>".join(lines)
+
+
+def check_mark(passed):
+    """A tick or a cross. The words beside it say the same, so a screen reader skips it."""
+    return f"<span class='mk {'yes' if passed else 'no'}' aria-hidden=true>{'&#10003;' if passed else '&#10007;'}</span>"
+
+
+def checklist(checks):
+    """The validity checks, one line each. A check's pass rates open below it, and are open already if it failed."""
+    items = []
+    for name, v in checks.items():
+        passed, rates = bool(v.get("passed")), _check_rates(name, v)
+        items.append(f"<li>{check_mark(passed)}<div><b>{esc(CHECK_NAMES.get(name, name.replace('_', ' ')))}</b>: "
+                     f"{'passed' if passed else 'failed'}" + (f": {esc(v['reason'])}" if v.get("reason") else "")
+                     + (f"<details class=more{'' if passed else ' open'}><summary>Pass rates</summary><p>{rates}</p></details>"
+                        if rates else "") + "</div></li>")
+    return f"<ul class=checklist role=list>{''.join(items)}</ul>"
 
 
 def fresh_pair_note(url):
@@ -837,9 +864,7 @@ def entry_page(board, sid):
         P.append(rescore_line(e["rescore"]))
     checks = env.get("checks") or {}
     if checks:
-        P.append("<h2>Validity checks</h2><dl class=facts>"
-                 + "".join(f"<dt>{esc(CHECK_NAMES.get(k, k.replace('_', ' ')))}</dt><dd>{_check_detail(k, v)}</dd>"
-                           for k, v in checks.get("checks", {}).items()) + "</dl>")
+        P.append("<h2>Validity checks</h2>" + checklist(checks.get("checks", {})))
     P.append("<h2>Results</h2>")
     task_runs = env.get("task_runs") or {}
     for task in sorted(set(task_runs) - set(env.get("tasks") or {})):
@@ -982,8 +1007,28 @@ def record_row(r, shared, apart, stop=None, rel=""):
     return f"<dt>Reigning record, same shots</dt><dd>{_counts(ld.get('pooled'))}{own}</dd>"
 
 
+def self_reported_rows(reported):
+    """The submission's own figures as key and value pairs, or "-". They are text a submission wrote, so all is escaped."""
+    if not isinstance(reported, dict) or not reported:
+        return "-" if not reported else esc(json.dumps(reported, sort_keys=True))
+    rows = []
+    for key, v in sorted(reported.items()):
+        seconds = str(key).endswith("_seconds")
+        name = str(key).removesuffix("_seconds").replace("_", " ")
+        number = isinstance(v, (int, float)) and not isinstance(v, bool)
+        value = (f"{v:,.4g}" if abs(v) < 1000 else f"{v:,.0f}") if number else v if isinstance(v, str) else json.dumps(v, sort_keys=True)
+        rows.append(f"<dt>{esc(name[:1].upper() + name[1:])}</dt><dd>{esc(value)}{' s' if seconds and number else ''}</dd>")
+    return f"<dl class=kv>{''.join(rows)}</dl>"
+
+
+def fact_card(title, rows):
+    """One titled card of an entry's fact list, or "" when it has no rows."""
+    rows = "".join(rows)
+    return f"<section class=factcard><h4>{title}</h4><dl class=facts>{rows}</dl></section>" if rows else ""
+
+
 def result_facts(env, task, r, shared=None, apart=None, rel=""):
-    """The fact list of one task result: measured, derived, seed A, seed B and the verdict."""
+    """The facts of one task result in four cards: accuracy, cost, the significance test and the derived figures."""
     cl = r["claimant"]
     po = cl["pooled"]
     d = r.get("derived") or {}
@@ -992,24 +1037,25 @@ def result_facts(env, task, r, shared=None, apart=None, rel=""):
     wall = "-" if cl.get("wall_seconds") is None else f"{cl['wall_seconds']:,.0f} s"
     mult = time_multiple(r)
     mem = "-" if not cl.get("peak_memory_bytes") else f"{cl['peak_memory_bytes'] / 2**20:,.0f} MB"
-    selfrep = cl.get("self_reported")
-    selfrep = "-" if selfrep is None else esc(json.dumps(selfrep, sort_keys=True))
     er_ci = d.get("per_round_failure_rate_ci95") or [None, None]
-    F = ["<dl class=facts>",
-         f"<dt>Block LFR</dt><dd>{lfr_pct(po['lfr'])} ({po['failures']:,} / {po['shots']:,}; 95% {interval(po)})</dd>",
-         f"<dt>Per basis</dt><dd>{per_basis(r).replace('<br>', ' &middot; ')}</dd>",
-         record_row(r, shared, apart, stopped_early(env, task), rel),
-         f"<dt>Wall-clock</dt><dd>{wall}, measured by the evaluator"
-         + (f"; {times(mult)} serial BP+LSD-0 in the same job" if mult is not None else "") + "</dd>",
-         time_facts(r, v),
-         *runner_facts(r),
-         f"<dt>Peak memory</dt><dd>{mem}, measured by the evaluator</dd>",
-         f"<dt>Self-reported</dt><dd class=selfrep>{selfrep}</dd>",
-         shot_time_facts(cl),
-         f"<dt>&epsilon;<sub>r</sub></dt><dd>{rate(d.get('per_round_failure_rate'))}"
-         + (f" (95% {rate(er_ci[0])} &ndash; {rate(er_ci[1])})" if er_ci[1] is not None else "")
-         + ", derived, never ranked</dd>",
-         f"<dt>Q</dt><dd>{q_cell(d.get('memory_quop_proxy')).replace('<br>', ' ')}, derived, never ranked</dd>"]
+    accuracy = [
+        f"<dt>Block LFR</dt><dd>{lfr_pct(po['lfr'])} ({po['failures']:,} / {po['shots']:,}; 95% {interval(po)})</dd>",
+        f"<dt>Per basis</dt><dd>{per_basis(r).replace('<br>', ' &middot; ')}</dd>",
+        record_row(r, shared, apart, stopped_early(env, task), rel)]
+    cost = [
+        f"<dt>Wall-clock</dt><dd>{wall}, measured by the evaluator"
+        + (f"; {times(mult)} serial BP+LSD-0 in the same job" if mult is not None else "") + "</dd>",
+        time_facts(r, v),
+        *runner_facts(r),
+        f"<dt>Peak memory</dt><dd>{mem}, measured by the evaluator</dd>",
+        f"<dt>Self-reported</dt><dd class=selfrep>{self_reported_rows(cl.get('self_reported'))}</dd>",
+        shot_time_facts(cl)]
+    derived = [
+        f"<dt>&epsilon;<sub>r</sub></dt><dd>{rate(d.get('per_round_failure_rate'))}"
+        + (f" (95% {rate(er_ci[0])} &ndash; {rate(er_ci[1])})" if er_ci[1] is not None else "")
+        + ", derived, never ranked</dd>",
+        f"<dt>Q</dt><dd>{q_cell(d.get('memory_quop_proxy')).replace('<br>', ' ')}, derived, never ranked</dd>"]
+    F = []
     if a.get("claimed") and not a.get("stopped_early"):
         F.append("<dt>Seed A, paired</dt><dd>"
                  + (f"{a['wins']:,} wins, {a['losses']:,} losses; " if "wins" in a else "")
@@ -1043,8 +1089,8 @@ def result_facts(env, task, r, shared=None, apart=None, rel=""):
                  + (f": {esc(why)}" if why else "") + "</dd>")
         if vi.get("per_basis") and vi["per_basis"] != v.get("per_basis"):
             F.append(basis_facts(vi).replace("<dt>Reduction per basis", "<dt>Instance-specific leader, reduction per basis"))
-    F.append("</dl>")
-    return "".join(F)
+    return ("<div class=factgrid>" + fact_card("Accuracy", accuracy) + fact_card("Cost", cost)
+            + fact_card("Significance test", F) + fact_card("Derived", derived) + "</div>")
 
 
 def rules_page(board):
@@ -1226,13 +1272,40 @@ FAQ = [
 ]
 
 
+# Where each question goes on the page, and the id that links to its answer: (topic, id). An id is a public
+# address, so it never changes.
+FAQ_TOPICS = {"concepts": "Concepts", "tasks": "Tasks", "submitting": "Submitting", "judging": "Judging"}
+FAQ_PLACES = {
+    "What is a decoder, and what is the logical failure rate?": ("concepts", "decoder-and-lfr"),
+    "Which codes and noise levels are used?": ("tasks", "codes-and-noise"),
+    "What are the time categories?": ("tasks", "time-categories"),  # asked from suite version 0.2
+    "What is the difference between general and instance-specific?": ("concepts", "regimes"),
+    "Can a decoder use compiled code?": ("submitting", "compiled-code"),
+    "Why does a record need a significance test?": ("judging", "significance-test"),
+    "What does the minimum detectable effect mean?": ("concepts", "minimum-detectable-effect"),
+    "What does DNF mean?": ("judging", "dnf"),
+    "What can my decoder use?": ("submitting", "what-a-decoder-can-use"),
+    "What happens after I open a pull request?": ("submitting", "after-a-pull-request"),
+    "How many attempts do I get?": ("judging", "attempts"),
+    "Can an AI agent help?": ("submitting", "ai-agents"),
+    "Are the results final?": ("judging", "final-results"),
+}
+
+
 def faq_page(board):
     P = _shell("FAQ", "faq.html", "Common questions about the decoders, the tasks and how entries are judged. "
                f"<a href='{REPO}/RULES.md'>RULES.md</a> is binding where they differ.", board["status"], "",
                description="How the Decoder Challenge evaluates, ranks and records quantum error-correction decoders.")
     P.append("<main class=wrap id=main tabindex=-1>")
-    for q, a in FAQ:
-        P.append(f"<div class=faq><h3>{esc(q)}</h3><p>{a}</p></div>")
+    P.append("<p class=note>Topics: " + " &middot; ".join(
+        f"<a href='#{topic}'>{title}</a>" for topic, title in FAQ_TOPICS.items()) + "</p>")
+    for topic, title in FAQ_TOPICS.items():
+        P.append(f"<h2 id={topic}>{title}</h2>")
+        for q, a in FAQ:
+            if FAQ_PLACES[q][0] == topic:
+                # The id is inside the <details>: a browser opens a closed one to reach a link's target inside it.
+                P.append(f"<details class=faq><summary><h3>{esc(q)}</h3></summary><div id={FAQ_PLACES[q][1]}><p>{a}</p>"
+                         f"<p class=note><a href='#{FAQ_PLACES[q][1]}'>Link to this answer</a></p></div></details>")
     P.append(_close())
     return "\n".join(P)
 
