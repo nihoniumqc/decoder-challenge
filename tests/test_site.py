@@ -1933,3 +1933,56 @@ def test_the_styles_that_keep_text_inside_its_box():
     # The shared look gives code a light background, which would hide the hero's light text.
     hero = css_rule(wide, "header.hero code")
     assert "color:inherit" in hero and "background:rgba(255,255,255,.14)" in hero
+
+
+def test_every_class_in_the_stylesheet_is_used_by_the_site():
+    css = re.sub(r"/\*.*?\*/", "", site_assets.CSS + site_assets.BOARD_CSS, flags=re.S)
+    selectors = re.findall(r"([^{}]+)\{", css)
+    classes = {c for s in selectors for c in re.findall(r"\.([A-Za-z][\w-]*)", s)}
+    source = "\n".join(p.read_text() for p in (ROOT / "site").glob("*.py") if p.name != "site_assets.py")
+    # The logo and the hero's lines are drawn in site_assets.py itself.
+    unused = {c for c in classes - {"uflogo", "heroflow"} if not re.search(rf"(?<![\w-]){re.escape(c)}(?![\w-])", source)}
+    assert unused == set() and "facts" in classes
+
+
+def test_the_board_styles_take_their_greys_from_the_shared_variables():
+    defined = set(re.findall(r"(--[a-z]+):", site_assets.CSS))
+    used = set(re.findall(r"var\((--[a-z]+)", site_assets.CSS + site_assets.BOARD_CSS))
+    assert used <= defined
+    # A grey has the same digit, or pair of digits, in all three channels.
+    assert not re.search(r"#(?:([0-9a-e])\1\1|([0-9a-f]{2})(?<!ff)\2\2)\b", site_assets.BOARD_CSS.replace(site_assets.DARK, ""))
+
+
+def stat_cards(index):
+    return {name: (value, re.sub(r"<[^>]+>", "", sub)) for value, name, sub in re.findall(
+        r"<div class=stat-card><div class=v>([^<]*)</div><div class=l>([^<]*)</div><div class=sub>(.*?)</div></div>", index)}
+
+
+def test_the_home_page_sums_the_board_up_in_four_figures(tmp_path):
+    root = tree(tmp_path, frozen=True)
+    version = json.loads((root / "suite" / "suite.json").read_text())["version"]
+    build.build(tmp_path / "out", root=root)
+    cards = stat_cards(read(tmp_path, "index.html"))
+    assert cards["official results"] == ("0", "0 submitted, 0 pinned baselines")
+    assert cards["significant records"] == ("0", "the pinned baselines still lead")
+    assert cards["suite version"] == (version, "frozen (changelog)")
+    add_baseline(root, "baseline-bplsd0", QL, 40)
+    add_entry(root, "a1", {QL: task_result(QL, pooled(30)), SURF: task_result(SURF, pooled(5))}, record=[QL])
+    add_entry(root, "a2", {QL: task_result(QL, pooled(30))}, record=[QL], extra_env={"label": "draft"})
+    build.build(tmp_path / "out", root=root)
+    index = read(tmp_path, "index.html")
+    cards, stats = stat_cards(index), json.loads(read(tmp_path, "stats.json"))
+    assert cards["official results"] == ("3", "2 submitted, 1 pinned baseline")
+    assert cards["significant records"] == ("2", "every record, 1 of them draft")
+    assert stats["significant_records"] == 2
+    tasks = site_data.categories.tasks_of(site_data.load_board(root)["tasks"])
+    assert cards["tasks"][0] == str(len(tasks))
+    assert index.index("</header>") < index.index("class=statsbar") < index.index("<section class=participate>")
+
+
+def test_the_three_steps_are_numbered_cards(tmp_path):
+    build.build(tmp_path / "out", root=tree(tmp_path))
+    index = read(tmp_path, "index.html")
+    block = index[index.index("<section class=participate>"):index.index("</section>")]
+    assert re.findall(r"<li class=card><span class=n aria-hidden=true>(\d)</span><h3>([^<]+)</h3>", block) == [
+        ("1", "Write a decoder"), ("2", "Test it locally"), ("3", "Open a pull request")]
