@@ -149,3 +149,22 @@ def test_the_picks_are_the_decoders_the_tuning_ran(monkeypatch):
         want = sweep.make_decoder(name, dict(
             baselines.RELAY, **kw, gamma_dist_interval=baselines.RELAY_INTERVALS[ran["interval"]]))
         assert reaches(getattr(baselines, name)) == reaches(want), name
+
+
+def test_the_next_versions_draft_builds_apart_from_the_suite(monkeypatch, capsys):
+    """suite/next.json holds what waits for the next version. It never lists a task already in force."""
+    draft = json.loads((ROOT / "suite" / "next.json").read_text())
+    pinned = json.loads((ROOT / "suite" / "NEXT_MANIFEST.json").read_text())
+    ids = [t["id"] for t in draft["tasks"]]
+    assert tuple(map(int, draft["version"].split("."))) > tuple(map(int, SUITE["version"].split(".")))
+    assert set(pinned["tasks"]) == set(ids) and not set(ids) & {t["id"] for t in SUITE["tasks"]}
+    seen = {}
+
+    def fake(board, check_lint=True, tasks=None):
+        seen["tasks"] = tasks
+        return json.loads(json.dumps(pinned))
+    monkeypatch.setattr(build, "build", fake)
+    assert build.main(["--board", "unused", "--next"]) == 0
+    assert seen["tasks"] == draft["tasks"] and "NEXT_MANIFEST.json" in capsys.readouterr().out
+    with pytest.raises(SystemExit):
+        build.main(["--board", "unused", "--next", "--reported", "all"])

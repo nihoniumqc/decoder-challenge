@@ -1,0 +1,14 @@
+{
+ "about": "Ranked tasks waiting for the next suite version (issue #314). suite.json is frozen, so they are prepared here: `tasks`, `shots_per_basis`, `cap_seconds` and `time_categories` have suite.json's own form, and move there when the version switches. `baselines` names a proposed first record for each ranked name. Nothing here is in force.",
+ "version": "0.3.0",
+ "tasks": [],
+ "shots_per_basis": {},
+ "cap_seconds": {},
+ "time_categories": {
+  "1x": {
+   "shots_per_basis": {},
+   "cap_seconds": {}
+  }
+ },
+ "baselines": {}
+}
