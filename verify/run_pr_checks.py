@@ -109,6 +109,9 @@ def main(argv=None):
     args = ap.parse_args(argv)
     if args.pr_number is None:
         args.pr_number = event_pr_number(os.environ.get("GITHUB_EVENT_PATH", ""))
+    if not os.path.isfile(args.body_file):
+        print(f"body file does not exist: {args.body_file}; failing closed")
+        return 1
     results = []
     for name, script, extra in plan(args):
         path = HERE / script

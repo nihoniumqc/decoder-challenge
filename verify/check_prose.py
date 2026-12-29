@@ -446,15 +446,23 @@ def resolves(tok, root, near=None):
         head = bare.rsplit(".", 1)[0]
         candidates += [head, head + ".py", bare + ".py"]
     bases = [root] if near is None else [root, os.path.join(root, near)]
-    if any(os.path.exists(os.path.join(b, c)) for b in bases for c in candidates):
+    root_real = os.path.realpath(root)
+    # A path relative to the containing file may climb out of a subdirectory
+    # (notes/../evaluator/evaluate.py), but never out of this checkout.
+    paths = [os.path.realpath(os.path.join(b, c)) for b in bases for c in candidates]
+    paths = [p for p in paths if os.path.commonpath([root_real, p]) == root_real]
+    if any(os.path.exists(p) for p in paths):
         return True
     # An extensionless reference to a source file that is not .py, such as a
     # shell script named without its .sh.
-    for b, c in ((b, c) for b in bases for c in candidates):
-        d, base = os.path.split(os.path.join(b, c))
+    for full in paths:
+        d, base = os.path.split(full)
         if base and os.path.isdir(d):
-            if any(f.startswith(base + ".") for f in os.listdir(d)):
-                return True
+            try:
+                if any(f.startswith(base + ".") for f in os.listdir(d)):
+                    return True
+            except OSError:
+                continue
     return False
 
 
@@ -638,11 +646,15 @@ def added_lines(base, root):
     except Exception as e:
         print(f"could not diff vs {base}: {e}; failing closed")
         return None
-    lines, path = [], None
+    lines, path, in_hunk = [], None, False
     for line in out.split("\n"):
-        if line.startswith("+++ "):
+        if line.startswith("diff --git "):
+            path, in_hunk = None, False
+        elif line.startswith("+++ ") and not in_hunk:
             path = line[6:] if line.startswith("+++ b/") else line[4:]
-        elif line.startswith("+") and path is not None:
+        elif line.startswith("@@ "):
+            in_hunk = True
+        elif line.startswith("+") and in_hunk and path is not None:
             lines.append((path, line[1:]))
     return lines
 
@@ -729,6 +741,9 @@ def main(argv):
     ap.add_argument("--report", help="write the problems as grouped markdown to this file")
     args = ap.parse_args(argv)
     root = os.path.abspath(args.root)
+    if args.body_file and not os.path.isfile(args.body_file):
+        print(f"body file does not exist: {args.body_file}; failing closed")
+        return 1
 
     files = args.files
     diff_mode = files is None and not args.all
@@ -757,7 +772,7 @@ def main(argv):
             note_id = m.group(1)
         check_text(text, rel, root, problems, note_id=note_id, near=os.path.dirname(rel))
 
-    if args.body_file and os.path.exists(args.body_file):
+    if args.body_file:
         with open(args.body_file, encoding="utf-8") as f:
             # Dependabot's description quotes other projects' release notes, whose
             # comments and checklists are not scaffolding anyone here left behind.

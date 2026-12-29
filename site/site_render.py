@@ -18,7 +18,7 @@ import pathlib
 import re
 import urllib.parse
 
-from site_assets import GH_ICON, HERO_FLOW, MARK, MARK_SPRITE, UF_LOGO
+from site_assets import GH_ICON, HERO_FLOW, MARK, UF_LOGO
 
 REPO_ROOT = "https://github.com/unitaryfoundation/decoder-challenge"
 REPO = REPO_ROOT + "/blob/main"
@@ -171,7 +171,7 @@ def head(title, rel="", page_properties=None, path=None, description=None):
             f'<link rel=icon type="image/svg+xml" href="{rel}favicon.svg">',
             f'<link rel=stylesheet href="{rel}style.css">',
             plausible_snippet(page_properties),
-            f'</head><body><a class=skip href="#main">Skip to content</a>{MARK_SPRITE}',
+            '</head><body><a class=skip href="#main">Skip to content</a>',
         ]
     )
 
