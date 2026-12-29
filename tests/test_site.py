@@ -21,6 +21,7 @@ sys.path.insert(0, str(ROOT / "site"))
 import build  # noqa: E402
 import site_assets  # noqa: E402
 import site_data  # noqa: E402
+import site_explain  # noqa: E402
 import site_exports  # noqa: E402
 import site_limits  # noqa: E402
 import site_pages  # noqa: E402
@@ -121,7 +122,7 @@ def read(tmp_path, rel):
     return (tmp_path / "out" / rel).read_text()
 
 
-EXPORTS = ("index.html", "rules.html", "faq.html", "references.html", "attempts.html", "significant-records.html",
+EXPORTS = ("index.html", "rules.html", "faq.html", "glossary.html", "references.html", "attempts.html", "significant-records.html",
            "404.html",
            "style.css", "favicon.svg", "leaderboard.json", "leaderboard.csv", "stats.json", "feed.xml",
            "sitemap.xml", "robots.txt", "llms.txt", ".nojekyll")
@@ -299,7 +300,7 @@ def test_entry_page_shows_measured_derived_and_both_seeds(tmp_path):
     build.build(tmp_path / "out", root=root)
     entry = read(tmp_path, "entries/e1.html")
     assert "<dt>Wall-clock</dt><dd>-, measured" in entry
-    assert "{&quot;compile_seconds&quot;: 1, &quot;decode_seconds&quot;: 2.5}" in entry
+    assert "<dl class=kv><dt>Compile</dt><dd>1 s</dd><dt>Decode</dt><dd>2.5 s</dd></dl>" in entry
     assert "<dt>Peak memory</dt><dd>128 MB" in entry
     assert "8.60e-04" in entry and "1,163" in entry and "of 10<sup>6</sup>" in entry
     assert "31 wins, 3 losses; p = 1.20e-06" in entry
@@ -613,7 +614,7 @@ def test_single_fault_gate_pass_rates_are_published_on_board(tmp_path):
     assert "Pinned baselines: single-fault gate" in index
     assert "99.5%" in index and "99.1%" in index and "100.0%" in index and "98.7%" in index
     entry = read(tmp_path, "entries/baseline-bplsd0.html")
-    assert "bar 98.0%" in entry and "X no-flip 99.5%, flip 99.1%" in entry and "Z no-flip 100.0%, flip 98.7%" in entry
+    assert "Bar 98.0%" in entry and "X no-flip 99.5%, flip 99.1%" in entry and "Z no-flip 100.0%, flip 98.7%" in entry
     row = json.loads(read(tmp_path, "leaderboard.json"))["entries"][0]
     assert row["gate_x_no_flip"] == 0.995 and row["gate_x_flip"] == 0.991
     assert row["gate_z_no_flip"] == 1.0 and row["gate_z_flip"] == 0.987
@@ -636,9 +637,13 @@ def test_the_entry_page_shows_single_fault_rates_on_the_declared_tasks(tmp_path)
     assert f"{QL}: failed: X no-flip 100.0%, flip 50.0% &middot; Z no-flip 100.0%, flip 50.0%" in entry
     assert f"{SURF}: failed: exit 1: &lt;boom&gt;" in entry
     assert "qldpc-memory, all sampled faults together: passed: 98.0% (1,764 of 1,800)" in entry
-    assert "<dt>out-of-suite surface code</dt><dd>passed</dd>" in entry
+    assert "aria-hidden=true>&#10003;</span><div><b>out-of-suite surface code</b>: passed</div></li>" in entry
+    # A failed check gives its reason, and its rates are open already.
+    assert ("aria-hidden=true>&#10007;</span><div><b>single faults</b>: failed: single faults failed on two tasks"
+            "<details class=more open>") in entry
     for code in ("qLDPC", "color"):
-        assert f"<dt>out-of-suite {code} code</dt><dd>passed (bar 98.0%): X no-flip 100.0%, flip 99.0%" in entry
+        assert (f"<b>out-of-suite {code} code</b>: passed<details class=more><summary>Pass rates</summary>"
+                "<p>Bar 98.0%: X no-flip 100.0%, flip 99.0%") in entry
 
 
 def test_entry_page_shows_each_decoders_calibrated_cap_and_cpu(tmp_path):
@@ -703,7 +708,8 @@ def test_the_ledger_marks_draft_attempts_and_the_gate_note_reads_the_suite_bar(t
 
 
 def card(index, task):
-    return index[index.index(f"tasks/{task}.html"):].split("</dl>")[0]
+    """The task's card on the home page, the details it opens included."""
+    return index[index.index(f"tasks/{task}.html"):].split("</dl></details>")[0]
 
 
 def test_cards_name_the_leader_by_method_and_share_one_row_when_the_regimes_agree(tmp_path):
@@ -861,7 +867,7 @@ SHOTS_NOTE = "Rates come from different shots. Only a paired test on the same sh
 
 
 def task_card(tmp_path, task):
-    return card(read(tmp_path, "index.html").replace("</dl><p class=note>", "<p class=note>"), task)
+    return card(read(tmp_path, "index.html"), task)
 
 
 def test_a_best_lfr_that_is_not_the_leaders_names_its_entry_and_says_why(tmp_path):
@@ -1164,7 +1170,7 @@ def test_the_faq_is_built_and_linked_from_every_page(tmp_path):
     add_entry(root, "e1", {SURF: task_result(SURF, pooled(12))})
     build.build(tmp_path / "out", root=root)
     faq = read(tmp_path, "faq.html")
-    assert faq.count("<div class=faq>") >= 6 and "What does DNF mean?" in faq
+    assert faq.count("<details class=faq>") == len(site_pages.FAQ) and "What does DNF mean?" in faq
     for page, rel in (("index.html", ""), ("rules.html", ""), (f"tasks/{SURF}.html", "../"), ("entries/e1.html", "../")):
         assert f'<a href="{rel}faq.html">FAQ</a>' in read(tmp_path, page), page
     locs = [u.text for u in ET.fromstring(read(tmp_path, "sitemap.xml")).iter(
@@ -1720,7 +1726,7 @@ def test_a_crowded_time_chart_names_only_the_dots_no_other_beats():
     assert ">e0</text>" in svg and ">best</text>" in svg and ">e5</text>" not in svg
 
 
-PAGES = ("index.html", "rules.html", "faq.html", "references.html", "attempts.html", "significant-records.html",
+PAGES = ("index.html", "rules.html", "faq.html", "glossary.html", "references.html", "attempts.html", "significant-records.html",
          "404.html", f"tasks/{SURF}.html", "entries/e1.html")
 
 
@@ -1982,3 +1988,230 @@ def test_the_three_steps_are_numbered_cards(tmp_path):
     block = index[index.index("<section class=participate>"):index.index("</section>")]
     assert re.findall(r"<li class=card><span class=n aria-hidden=true>(\d)</span><h3>([^<]+)</h3>", block) == [
         ("1", "Write a decoder"), ("2", "Test it locally"), ("3", "Open a pull request")]
+
+
+def test_a_task_card_shows_the_headline_figures_and_folds_the_rest(tmp_path):
+    build.build(tmp_path / "out", root=tree(tmp_path))
+    top, details = card(read(tmp_path, "index.html"), QL).split("<details class=more><summary>Task details</summary>")
+    assert re.findall(r"<dt>([^<]+)</dt>", top) == [
+        "Leader, both regimes", "Best LFR on the board", "Valid entries", "Significant records"]
+    assert {"Role", "Code", "Shots per basis", "Shards", "Time cap"} <= set(re.findall(r"<dt>([^<]+)</dt>", details))
+
+
+def test_an_entrys_facts_are_grouped_into_cards(tmp_path):
+    root = tree(tmp_path)
+    r = task_result(SURF, pooled(12), self_reported={"x_decode_seconds": 1234.5, "<i>beam</i>": 4.0})
+    add_entry(root, "e1", {SURF: r}, extra_env={"stage_a": {SURF: {"claimed": True, "p": 0.4}}})
+    build.build(tmp_path / "out", root=root)
+    page = read(tmp_path, "entries/e1.html")
+    cards = dict(re.findall(r"<section class=factcard><h4>([^<]+)</h4>(.*?)</section>", page, re.S))
+    assert list(cards) == ["Accuracy", "Cost", "Significance test", "Derived"]
+    for title, facts in (("Accuracy", ("Block LFR", "Per basis", "Reigning record, same shots")),
+                         ("Cost", ("Wall-clock", "Time cap", "Runner CPU", "Peak memory", "Self-reported")),
+                         ("Significance test", ("Seed A, paired", "Verdict")), ("Derived", ("&epsilon;<sub>r</sub>", "Q"))):
+        assert all(f"<dt>{f}</dt>" in cards[title] for f in facts), title
+    assert "<dt>X decode</dt><dd>1,234 s</dd>" in cards["Cost"] and "<dt>&lt;i&gt;beam&lt;/i&gt;</dt><dd>4</dd>" in cards["Cost"]
+
+
+@pytest.mark.parametrize("value, text", [
+    (None, "-"), ({}, "-"), ("<b>", "&quot;&lt;b&gt;&quot;"),
+    ({"a": True, "b": [1, "<"], "c": "<x>"}, "<dl class=kv><dt>A</dt><dd>true</dd><dt>B</dt><dd>[1, &quot;&lt;&quot;]</dd>"
+                                               "<dt>C</dt><dd>&lt;x&gt;</dd></dl>")])
+def test_self_reported_figures_of_any_shape_are_escaped(value, text):
+    assert site_pages.self_reported_rows(value) == text
+
+
+def crumbs(page):
+    trail = re.search(r'<nav class=crumbs aria-label="Breadcrumb"><ol role=list>(.*?)</ol></nav>', page)
+    return trail and re.findall(r'<li>(?:<a href="([^"]*)">)?([^<]*)', trail[1])
+
+
+def test_every_page_but_the_board_has_breadcrumbs_and_a_lower_hero(tmp_path):
+    root = tree(tmp_path)
+    add_entry(root, "e1", {SURF: task_result(SURF, pooled(12))})
+    build.build(tmp_path / "out", root=root)
+    index = read(tmp_path, "index.html")
+    assert crumbs(index) is None and "<header class=hero>" in index
+    assert crumbs(read(tmp_path, f"tasks/{QL}.html"))[:2] == [
+        ("../index.html", "Board"), ("../index.html#qldpc-memory", "qLDPC memory")]
+    assert crumbs(read(tmp_path, f"tasks/{QL}.html"))[2][1].startswith("[[72,12,6]] at p = ")
+    assert "<section class=track id=qldpc-memory>" in index
+    assert crumbs(read(tmp_path, "entries/e1.html")) == [("../index.html", "Board"), ("", "e1")]
+    for page in ("rules.html", "faq.html", "glossary.html", "references.html", "attempts.html", "significant-records.html"):
+        text = read(tmp_path, page)
+        assert crumbs(text)[0] == ("index.html", "Board") and len(crumbs(text)) == 2, page
+        assert '<header class="hero compact">' in text, page
+    assert crumbs(read(tmp_path, "404.html"))[0][0].startswith("https://")
+
+
+def test_every_faq_answer_has_a_topic_and_an_id_a_link_can_open(tmp_path):
+    assert {q for q, _ in site_pages.FAQ} <= set(site_pages.FAQ_PLACES)
+    ids = [i for _, i in site_pages.FAQ_PLACES.values()]
+    assert len(set(ids) | set(site_pages.FAQ_TOPICS)) == len(ids) + len(site_pages.FAQ_TOPICS)
+    build.build(tmp_path / "out", root=tree(tmp_path))
+    page = read(tmp_path, "faq.html")
+    assert re.findall(r"<h2 id=(\w+)>", page) == ["concepts", "tasks", "submitting", "judging"]
+    for q, _ in site_pages.FAQ:
+        # Inside the <details>, so that a browser opens it for a link to the id.
+        assert (f"<details class=faq><summary><h3>{html.escape(q)}</h3></summary><div id={site_pages.FAQ_PLACES[q][1]}>"
+                in page), q
+
+
+def test_the_secondary_columns_are_hidden_until_the_checkbox_above_the_table_is_ticked(tmp_path):
+    root = tree(tmp_path)
+    add_entry(root, "e1", {QL: task_result(QL, pooled(12))})
+    add_entry(root, "e2", {QL: task_result(QL, pooled(12))}, regime="instance_specific")
+    build.build(tmp_path / "out", root=root)
+    page = read(tmp_path, f"tasks/{QL}.html")
+    assert [lab for _, lab, c in site_pages.BOARD_COLS if "sec" not in c.split()] == [
+        "Entry", "Level", "Block LFR, 95% interval", "Interval, drawn", "Failures / shots", "Time", "Authors"]
+    # The checkbox, its label and the table are neighbours, which is what the style rule needs.
+    boxes = re.findall(r"<input type=checkbox class=coltoggle id=([\w-]+)><label for=([\w-]+)>Show more columns "
+                       r"<span class=note>\((.*?)\)</span></label><div class=boardwrap", page)
+    assert boxes == [(f"more-columns-{r}",) * 2 + ("Per basis, &epsilon;<sub>r</sub>, Q, Peak MB",)
+                     for r in ("general", "instance-specific")]
+    assert ".coltoggle:not(:checked)+label+.boardwrap .sec{display:none}" in read(tmp_path, "style.css")
+    row = page[page.index("<td data-label='Entry'>"):].split("</tr>")[0]
+    assert re.findall(r"<td data-label='([^']+)' class=(?:'num sec'|sec)>", row) == ["Per basis", "\u03b5_r", "Q", "Peak MB"]
+    assert "<script" not in page
+
+
+def test_the_home_page_shows_how_a_decoder_is_scored_above_the_tasks(tmp_path):
+    build.build(tmp_path / "out", root=tree(tmp_path))
+    index = read(tmp_path, "index.html")
+    section = re.search(r"<section class=primer>.*?</section>", index, re.S)[0]
+    assert index.index("<section class=primer>") < index.index("<section class=track")
+    assert re.findall(r"<div><b>([^<]+)</b><p>[^<]", section) == [
+        "Noisy circuit", "Detection events", "Decoder", "Predicted flips", "Compare with truth", "Pass or fail", "Block LFR"]
+    assert section.count("<svg class=icon viewBox='0 0 64 40' aria-hidden=true>") == 7
+    for svg in re.findall(r"<svg.*?</svg>", section, re.S):
+        ET.fromstring(re.sub(r"=([^'\"\s>]+)", r"='\1'", svg))  # well formed once its attributes are quoted
+
+
+def strips(page):
+    return re.findall(r'<svg class=strip role=img aria-label="([^"]+)">(.*?)</svg>', page)
+
+
+def test_each_row_draws_its_interval_over_the_reigning_records(tmp_path):
+    root = tree(tmp_path)
+    add_entry(root, "held", {QL: task_result(QL, pooled(40))}, record=(QL,))
+    leaders = json.loads((root / "board" / "leaders.json").read_text())
+    leaders["leaders"][f"{QL}|general"] = {"id": "held", "submission": "submissions/held", "decoder": "m:d"}
+    (root / "board" / "leaders.json").write_text(json.dumps(leaders))
+    add_entry(root, "near", {QL: task_result(QL, pooled(42))})
+    add_entry(root, "far", {QL: task_result(QL, pooled(200))})
+    add_entry(root, "none", {QL: task_result(QL, pooled(0, cp=0.0015))})
+    build.build(tmp_path / "out", root=root)
+    drawn = strips(read(tmp_path, f"tasks/{QL}.html"))
+    assert len(drawn) == 4
+    bands = {re.search(r"<rect class=band [^>]*>", svg)[0] for _, svg in drawn}
+    assert len(bands) == 1  # the same band behind every row
+    labels = [html.unescape(label) for label, _ in drawn]
+    assert sum("overlaps the reigning record's" in x for x in labels) == 1
+    assert sum("above the reigning record's" in x for x in labels) == 1
+    assert sum("below the reigning record's" in x for x in labels) == 1
+    zero = next(svg for label, svg in drawn if "below" in label)
+    assert "<line class=ci x1=0.0%" in zero and "<circle class=pt cx=0.0%" in zero
+
+
+def test_the_interval_note_mentions_a_band_only_where_one_is_drawn():
+    assert "left of the band" in site_pages.strip_note(True) and "the reigning record's interval</" in site_pages.strip_note(True)
+    assert "the band" not in site_pages.strip_note(False) and "class=band" not in site_pages.strip_note(False)
+
+
+def test_an_interval_strip_needs_a_rate_and_clips_to_its_axis():
+    charts = site_pages.interval_scale
+    assert charts([]) is None and charts([(0.0, 0.0)]) is None
+    lo, hi = charts([(0.001, 0.01)])
+    assert lo < -3 and hi > -2
+    svg = site_pages.interval_strip(0.5, (0.0, 1.0), None, (lo, hi), "a <b>")
+    assert "x1=0.0%" in svg and "x2=100.0%" in svg and "band" not in svg and "a &lt;b&gt;" in svg
+
+
+def test_the_rules_the_site_draws_are_the_evaluators():
+    import evaluate
+    import stats
+    assert site_limits.FAMILY_ALPHA == evaluate.FAMILY_ALPHA and site_limits.ALPHA_B == evaluate.REPLICATION_ALPHA
+    assert site_limits.EFFECT_BAR == evaluate.BAR and site_limits.BASIS_MARGIN == stats.BASIS_MARGIN
+    for version in ("0.1.0", "0.2.0", "0.3.1", "1.0.0"):
+        assert site_explain.margin_in_force(version) == stats.basis_margin(version), version
+
+
+@pytest.mark.parametrize("version, steps", [("0.1.0", 3), ("0.2.0", 4)])
+def test_the_rules_page_draws_the_conditions_of_the_version_in_force(tmp_path, version, steps):
+    root = tree(tmp_path)
+    p = root / "suite" / "suite.json"
+    suite = json.loads(p.read_text())
+    suite["version"] = version
+    p.write_text(json.dumps(suite))
+    build.build(tmp_path / "out", root=root)
+    page = read(tmp_path, "rules.html")
+    flow = re.search(r"<ol class='flow rule' role=list>.*?</ol>", page, re.S)[0]
+    assert flow.count("<span class=n ") == steps and ("Holds in each basis" in flow) == (steps == 4)
+    assert "&alpha; = 0.01" in flow and "&alpha; = 0.05" in flow and "by 5% or more" in flow
+    assert ("<b>From suite version 0.2,</b> one more step" in page) == (steps == 3)
+    assert ("id=time-category" in read(tmp_path, "glossary.html")) == (steps == 4)
+
+
+BOTH = {"margin": 0.05, "met": True, "bases": {"X": {"reduction": 0.1, "holds": True}, "Z": {"reduction": 0.2, "holds": True}}}
+SEED_A = {"claimed": True, "wins": 90, "losses": 20, "p": 1e-9, "reduction": 0.12, "holm_rejects": True}
+
+
+@pytest.mark.parametrize("row, verdict, marks", [
+    (SEED_A, {"significant_record": True, "p_seed_b": 0.01, "reduction_pooled": 0.11}, "yes yes yes"),
+    (SEED_A, {"significant_record": True, "p_seed_b": 0.01, "reduction_pooled": 0.11, "per_basis": BOTH}, "yes yes yes yes"),
+    (SEED_A, {"p_seed_b": 0.01, "reduction_pooled": 0.11, "per_basis": {**BOTH, "met": False}}, "yes yes yes no"),
+    (SEED_A, {"p_seed_b": 0.2, "reduction_pooled": 0.04}, "yes no no"),
+    ({**SEED_A, "holm_rejects": False, "p": 0.2}, {}, "no none none"),
+    ({**SEED_A, "reduction": 0.03}, {}, "yes no none"),
+    ({"claimed": True, "p": 1.0, "holm_rejects": False, "claimant_dnf": True}, {}, "none none none"),
+])
+def test_a_claims_steps_are_marked_from_its_envelope(tmp_path, row, verdict, marks):
+    root = tree(tmp_path)
+    v = {"significant_record": False, "reason": "because <so>", **verdict}
+    add_entry(root, "e1", {QL: task_result(QL, pooled(12))}, extra_env={
+        "stage_a": {QL: row}, "verdicts": {QL: v}, "family": [QL, SURF], "family_alpha": 0.01, "bar": 0.05})
+    build.build(tmp_path / "out", root=root)
+    flow = re.search(r"<ol class='flow rule' role=list>.*?</ol>", read(tmp_path, "entries/e1.html"), re.S)[0]
+    outcomes = re.findall(r"<p class=outcome><span class='mk (\w+)' aria-hidden=true>[^<]+</span> <b>([^<]+)</b>", flow)
+    assert " ".join(m for m, _ in outcomes) == marks
+    assert all(word == {"yes": "passed", "no": "failed", "none": "not judged"}[m] for m, word in outcomes)
+    assert ("<b>Significant record</b>" in flow) == v["significant_record"]
+    assert "over 2 ranked tasks" in flow
+    # The reason is in the diagram only when no step shows it.
+    assert ("because &lt;so&gt;" in flow) == (not v["significant_record"] and "no" not in marks.split())
+
+
+def test_an_entry_that_claimed_nothing_gets_no_steps(tmp_path):
+    root = tree(tmp_path)
+    add_entry(root, "e1", {QL: task_result(QL, pooled(12))}, extra_env={"stage_a": {QL: {"claimed": False, "p": 1.0}}})
+    build.build(tmp_path / "out", root=root)
+    assert "class='flow rule'" not in read(tmp_path, "entries/e1.html")
+
+
+def test_the_glossary_defines_each_term_and_pages_link_its_first_use(tmp_path):
+    root = tree(tmp_path)
+    add_entry(root, "e1", {QL: task_result(QL, pooled(12))})
+    build.build(tmp_path / "out", root=root)
+    ids = re.findall(r"<div id=([\w-]+)><dt>", read(tmp_path, "glossary.html"))
+    assert len(ids) == len(set(ids)) and {"code", "lfr", "shot", "basis", "shard", "regime", "paired-test", "holm", "mde",
+                                          "epsilon-r", "q", "dnf"} <= set(ids)
+    faq = read(tmp_path, "faq.html")
+    for key, place in re.findall(r"href='(faq|rules)\.html#([\w-]+)'", read(tmp_path, "glossary.html")):
+        assert f"id={place}>" in read(tmp_path, f"{key}.html"), place
+    used = 0
+    for page in ("index.html", "rules.html", "faq.html", f"tasks/{QL}.html", "entries/e1.html"):
+        linked = re.findall(r"<a class=term href='(?:\.\./)?glossary\.html#([\w-]+)'><abbr title='[^']+'>", read(tmp_path, page))
+        assert len(linked) == len(set(linked)) and set(linked) <= set(ids), page
+        used += len(linked)
+    assert used > 15 and "#paired-test'" in faq
+
+
+def test_a_term_is_linked_once_and_never_inside_a_tag_a_link_or_code():
+    terms = site_explain.Terms.__new__(site_explain.Terms)
+    terms.rel, terms.seen, terms.tips = "../", set(), {"shot": "it's one", "lfr": "a rate"}
+    out = terms.link("<a href='#shot' title='shot'>shot</a> <code>shot</code> a shot, a shot, LFR &lt;b&gt; DNF")
+    assert out == (
+        "<a href='#shot' title='shot'>shot</a> <code>shot</code> a <a class=term href='../glossary.html#shot'>"
+        "<abbr title='it&#x27;s one'>shot</abbr></a>, a shot, <a class=term href='../glossary.html#lfr'>"
+        "<abbr title='a rate'>LFR</abbr></a> &lt;b&gt; DNF")

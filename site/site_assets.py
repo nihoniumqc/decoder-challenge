@@ -371,10 +371,10 @@ font-weight:600}}
 color:var(--mut);font-size:13px}}
 a{{color:var(--ac);text-decoration:none}}a:hover{{text-decoration:underline}}
 code{{background:var(--soft);padding:1px 5px;border-radius:4px;font-size:.9em}}
-.faq{{max-width:64ch;margin:22px 0;padding-bottom:18px;
+.faq{{max-width:72ch;margin:0;padding:12px 0;
 border-bottom:1px solid var(--ln)}}
-.faq h3{{font-size:17px;margin:0 0 6px}}
-.faq p{{margin:0;color:var(--mut);line-height:1.6}}
+.faq h3{{display:inline;font-size:17px;margin:0}}
+.faq p{{margin:8px 0 0;color:var(--mut);line-height:1.6}}
 .notebody{{font-size:14px;line-height:1.55}}
 .notebody h3,.notebody h4,.notebody h5{{margin:14px 0 6px}}
 .notebody pre{{font-family:ui-monospace,monospace;font-size:12px;
@@ -448,6 +448,82 @@ header.hero code{{background:rgba(255,255,255,.14);color:inherit}}
 .participate .how{{margin:12px 0;padding:0;list-style:none}}
 .stat-card .v{{color:{ACCENT}}}
 .stat-card a{{text-decoration:underline}}
+/* Every page but the board: breadcrumbs and a lower hero. */
+header.compact{{padding:22px 0 20px}}
+header.compact .brand{{margin:0 0 10px}}
+header.compact .uflogo{{height:28px}}
+header.compact h1{{font-size:clamp(24px,5vw,32px);overflow-wrap:anywhere}}
+header.compact p{{font-size:16px;max-width:760px}}
+header.compact .topnav{{margin-top:14px;gap:8px}}
+header.compact .topnav a{{font-size:13px;padding:5px 11px}}
+.crumbs ol{{display:flex;flex-wrap:wrap;list-style:none;margin:0 0 4px;padding:0;font-size:14px;color:#e4e4e7}}
+.crumbs li{{overflow-wrap:anywhere}}
+.crumbs li+li::before{{content:"\\203A";margin:0 8px;color:#a1a1aa}}
+.crumbs a{{color:{HILITE};text-decoration:underline}}
+.track,.faq [id],h2[id]{{scroll-margin-top:16px}}
+/* An entry's facts on one task, in cards. */
+.factgrid{{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto auto 1fr;gap:14px;
+ align-items:start;margin:12px 0 24px}}
+/* Cost is the longest card, so it has a column of its own beside the others. */
+.factcard:nth-child(2){{grid-area:1/2/4}}
+.factcard{{border:1px solid var(--ln);border-radius:10px;padding:14px 16px}}
+.factcard h4{{margin:0 0 8px;font-size:15px}}
+.factcard dl.facts{{grid-template-columns:minmax(0,2fr) minmax(0,3fr);margin:0}}
+.factcard dl.facts dd{{margin:0}}
+dl.kv{{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:0 12px;margin:0}}
+dl.facts dl.kv dt{{font-weight:400;margin:0}}
+.checklist{{list-style:none;margin:8px 0;padding:0;font-size:14px}}
+.checklist li{{display:flex;gap:10px;padding:4px 0}}
+.checklist li>div{{min-width:0;overflow-wrap:anywhere}}
+.checklist .more{{margin:2px 0}}
+.mk{{flex:none;font-weight:700}}
+.mk.yes{{color:#047857}}
+.mk.no{{color:#9b1c1c}}
+/* A table's further columns, shown while the checkbox above it is ticked. */
+.coltoggle{{accent-color:{ACCENT};width:16px;height:16px;margin:0 8px 0 0;vertical-align:-3px}}
+.coltoggle+label{{font-size:14px;cursor:pointer}}
+.coltoggle:not(:checked)+label+.boardwrap .sec{{display:none}}
+.mk.none{{color:var(--mut)}}
+/* A row of steps with an arrow between them. On a narrow screen the steps stack and the arrows point down. */
+.flow{{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:22px;list-style:none;margin:12px 0 18px;padding:0;
+ font-size:13px}}
+.flow li{{position:relative;border:1px solid var(--ln);border-radius:10px;padding:12px;background:var(--soft)}}
+.flow li+li::before{{content:"\\2192";position:absolute;left:-22px;width:22px;top:50%;transform:translateY(-50%);
+ text-align:center;color:var(--ac);font-weight:700}}
+.flow p{{margin:4px 0 0;color:var(--mut)}}
+.flow.seven{{gap:18px}}
+.flow.seven li{{padding:10px 8px}}
+.flow.seven li+li::before{{left:-18px;width:18px}}
+.flow .n{{color:{ACCENT};font-weight:700}}
+.flow .outcome{{color:var(--ink)}}
+.flow .end{{display:flex;align-items:center;justify-content:center;text-align:center;background:#fff;border-color:{ACCENT}}}
+.flow .end.yes{{background:{HILITE};border-color:{DARK}}}
+.flow .end.no{{border-color:var(--ln)}}
+.icon{{display:block;width:64px;height:40px;margin:0 auto 8px;overflow:visible}}
+.icon path,.icon rect,.icon circle{{fill:none;stroke:{ACCENT};stroke-width:2}}
+.icon rect{{fill:#fff}}
+.icon .on{{fill:{HILITE};stroke:{DARK}}}
+.icon .err{{fill:none;stroke:#9b1c1c}}
+.icon .ok{{stroke:#047857;stroke-width:3}}
+.icon text{{font-size:14px;font-weight:700;fill:var(--ink)}}
+.icon .hot{{fill:{ACCENT}}}
+.points{{padding-left:20px}}
+.points li{{margin:6px 0}}
+/* Drawn 95% intervals. Each fills its cell, so the record's band runs through every row. */
+table.board td.strips{{position:relative;min-width:150px}}
+.strip{{position:absolute;inset:0;width:100%;height:100%}}
+.strip .band{{fill:{HILITE};fill-opacity:.55}}
+.strip .ci{{stroke:{ACCENT};stroke-width:2}}
+.strip .pt{{fill:{ACCENT}}}
+.stripkey .strip{{position:static;width:36px;height:14px;flex:none}}
+/* A term of the glossary, at its first use on a page: its definition is the tooltip, and it links to the glossary. */
+.term{{color:inherit}}
+.term abbr{{text-decoration:underline dotted;text-underline-offset:3px;cursor:help}}
+.glossary{{max-width:76ch}}
+.glossary>div{{padding:12px 0;border-bottom:1px solid var(--ln);scroll-margin-top:16px}}
+.glossary>div:target{{background:var(--soft)}}
+.glossary dt{{font-weight:700}}
+.glossary dd{{margin:4px 0 0}}
 .chart{{max-width:640px}}
 .chart .ax{{stroke:var(--mut);stroke-width:1}}
 .chart .run{{fill:none;stroke:{ACCENT};stroke-width:2}}
@@ -501,9 +577,23 @@ table.board td::after{{content:"";display:block;clear:both}}
 table.board td.num{{white-space:normal}}
 .board tr.divider td{{text-align:left}}
 .board tr.divider td::before{{content:none}}
+table.board td.strips{{min-height:30px;min-width:0}}
+.strips .strip{{inset:2px 0 2px auto;width:55%;height:calc(100% - 4px)}}
 }}
+@media(max-width:900px){{
+.flow{{grid-auto-flow:row}}
+.flow li+li::before{{content:"\\2193"}}
+.flow li+li::before,.flow.seven li+li::before{{left:0;width:100%;top:-11px}}
+.flow.seven li+li::before{{top:-9px}}
+.flow.seven li{{display:flex;gap:14px;align-items:center}}
+.flow.seven li>div{{min-width:0}}
+.icon{{flex:none;margin:0}}
+}}
+@media(max-width:820px){{.factgrid{{display:block}}
+.factcard{{margin:0 0 14px}}}}
 @media(max-width:560px){{
-dl.facts{{grid-template-columns:minmax(0,1fr);gap:0}}
+header.compact{{padding:18px 0 16px}}
+dl.facts,.factcard dl.facts{{grid-template-columns:minmax(0,1fr);gap:0}}
 dl.facts dt{{margin-top:8px}}
 dl.facts dd{{margin:0}}
 }}

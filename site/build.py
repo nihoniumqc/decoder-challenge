@@ -53,6 +53,7 @@ def build(out, root=ROOT, rescore=None, fonts=False):
     write(out, "significant-records.html", site_pages.significant_records_page(board), pages)
     write(out, "attempts.html", site_pages.attempts_page(board), pages)
     write(out, "faq.html", site_pages.faq_page(board), pages)
+    write(out, "glossary.html", site_pages.glossary_page(board), pages)
     write(out, "references.html", site_refs.references_page(status, root), pages)
     write(out, "404.html", site_pages.not_found_page(status), pages)
     for name in board["tasks"]:
