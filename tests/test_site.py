@@ -744,14 +744,14 @@ NO_RESULT = "no valid official result on the board yet"
 
 def test_a_task_table_puts_the_initial_baseline_above_entries_with_a_lower_lfr(tmp_path):
     root = tree(tmp_path)
-    add_baseline(root, "baseline-relaybp", QL, 44)
+    add_baseline(root, "baseline-relaybp-v02", QL, 44)
     add_baseline(root, "baseline-bplsd0", QL, 40)
     add_entry(root, "lucky", {QL: task_result(QL, pooled(30))})
     # A draft significant record replaces no leader, so it is not among the records.
     add_entry(root, "draftrec", {QL: task_result(QL, pooled(35))}, record=[QL], extra_env={"label": "draft"})
     build.build(tmp_path / "out", root=root)
     page = read(tmp_path, f"tasks/{QL}.html")
-    assert board_rows(page) == ["baseline-relaybp", "|", "lucky", "draftrec", "baseline-bplsd0"]
+    assert board_rows(page) == ["baseline-relaybp-v02", "|", "lucky", "draftrec", "baseline-bplsd0"]
     assert page.count("<b>Not ranked.</b>") == 1 and NO_RESULT not in page
     # The card's best LFR is still the lowest one, not the first row's.
     assert "<dd>1.50%<br>by <a href='entries/lucky.html'>lucky</a>, not a record</dd>" in task_card(tmp_path, QL)
@@ -776,7 +776,7 @@ def test_a_task_table_whose_leader_has_no_valid_result_says_so_and_ranks_no_row(
     page = read(tmp_path, f"tasks/{SURF}.html")
     assert board_rows(page) == ["|", "e1"] and NO_RESULT in page
     # A leader whose own result did not finish has no row either.
-    add_entry(root, "baseline-ebpmatching", {SURF: task_result(SURF, pooled(12), dnf=True)})
+    add_entry(root, "baseline-ebpmatching-v02", {SURF: task_result(SURF, pooled(12), dnf=True)})
     build.build(tmp_path / "out", root=root)
     page = read(tmp_path, f"tasks/{SURF}.html")
     assert board_rows(page) == ["|", "e1"] and NO_RESULT in page
@@ -784,10 +784,10 @@ def test_a_task_table_whose_leader_has_no_valid_result_says_so_and_ranks_no_row(
 
 def test_a_lone_reigning_record_needs_no_divider(tmp_path):
     root = tree(tmp_path)
-    add_baseline(root, "baseline-relaybp", QL, 44)
+    add_baseline(root, "baseline-relaybp-v02", QL, 44)
     build.build(tmp_path / "out", root=root)
     page = read(tmp_path, f"tasks/{QL}.html")
-    assert board_rows(page) == ["baseline-relaybp"] and "Not ranked." not in page
+    assert board_rows(page) == ["baseline-relaybp-v02"] and "Not ranked." not in page
 
 
 def freeze_tree(tmp_path):
@@ -800,7 +800,8 @@ def freeze_tree(tmp_path):
 
 def test_the_freeze_runs_shot_counts():
     board = site_data.load_board(ROOT)
-    assert {t: site_data.freeze_shots(board, t) for t in board["tasks"]} == {
+    # v0.2's own tasks were in no freeze run.
+    assert {t: n for t in board["tasks"] if (n := site_data.freeze_shots(board, t))} == {
         QL: 16_000, "qldpc-memory.56-6-7": 16_000, "qldpc-memory.48-4-7": 16_000, SURF: 1_320_000}
     assert "failures in 1,320,000 on the surface task" in board["main_run"]["_comment"]
     # The rates the file rounds are those of the counts its comment gives.
@@ -815,7 +816,7 @@ def test_the_freeze_runs_shot_counts():
 
 
 @pytest.mark.parametrize("task, sid, freeze_lfr, freeze_shots", [
-    (QL, "baseline-relaybp", 0.0221, 16_000), (SURF, "baseline-ebpmatching", 0.0035, 1_320_000)])
+    (QL, "baseline-relaybp-v02", 0.0221, 16_000), (SURF, "baseline-ebpmatching-v02", 0.0035, 1_320_000)])
 def test_an_initial_leaders_draft_rate_comes_from_whichever_run_has_more_shots(tmp_path, task, sid, freeze_lfr,
                                                                                freeze_shots):
     root = freeze_tree(tmp_path)
@@ -872,8 +873,8 @@ def task_card(tmp_path, task):
 
 def test_a_best_lfr_that_is_not_the_leaders_names_its_entry_and_says_why(tmp_path):
     root = tree(tmp_path)
-    add_baseline(root, "baseline-relaybp", QL, 44)
-    add_baseline(root, "baseline-ebpmatching", SURF, 12)
+    add_baseline(root, "baseline-relaybp-v02", QL, 44)
+    add_baseline(root, "baseline-ebpmatching-v02", SURF, 12)
     build.build(tmp_path / "out", root=root)
     # The leader's own rate is the best one: nothing to explain.
     assert "<dt>Best LFR on the board</dt><dd>2.20%</dd>" in task_card(tmp_path, QL)
@@ -923,14 +924,15 @@ def test_the_detection_table_in_the_rules_matches_the_suite_and_the_confirm_runs
     best = json.loads((ROOT / "freeze" / "main_run.json").read_text())["best_baseline"]
     rows = re.findall(r"^\| `([\w.-]+)` \| ([\d,]+) \| [^|]+ \| ([\d.]+)% \| ([\d,]+) \| ([\d.]+)% \| ([\d.]+)% \| [\d.]+ \|$",
                       (ROOT / "RULES.md").read_text(), re.M)
-    assert [r[0] for r in rows] == list(suite["shots_per_basis"])
+    assert [r[0] for r in rows] == list(best)
+    level = site_limits.alpha_a(site_data.load_board(ROOT), QL)
     for task, shots, lfr, failures, near, far in rows:
         assert int(shots.replace(",", "")) == suite["shots_per_basis"][task]
         assert float(lfr) == pytest.approx(100 * best[task]["lfr"])
         expected = 2 * suite["shots_per_basis"][task] * suite["shards"] * best[task]["lfr"]
         assert int(failures.replace(",", "")) == round(expected)
         for shown, r in ((near, 0.3), (far, 1.0)):
-            assert float(shown) == pytest.approx(100 * site_limits.mde(expected, r), abs=0.0501)
+            assert float(shown) == pytest.approx(100 * site_limits.mde(expected, r, level), abs=0.0501)
 
 
 def test_the_chance_of_a_record_never_exceeds_one():
@@ -959,7 +961,7 @@ def test_cards_and_task_pages_show_the_improvement_the_budget_can_detect(tmp_pat
     (root / "suite" / "suite.json").write_text(json.dumps(suite))
     build.build(tmp_path / "out", root=root)
     assert "<dd>none for a decoder that fails much like" in card(read(tmp_path, "index.html"), small)
-    suite["shots_per_basis"][small] = 3_018  # 41 expected failures, where a normal approximation finds none
+    suite["shots_per_basis"][small] = 3_400  # 46 expected failures, where a normal approximation finds none
     (root / "suite" / "suite.json").write_text(json.dumps(suite))
     build.build(tmp_path / "out", root=root)
     assert "<dd>29% for a decoder that fails much like" in card(read(tmp_path, "index.html"), small)
@@ -1022,7 +1024,7 @@ def test_every_track_has_a_title(tmp_path):
     assert set(site_data.TRACK_TITLES) == set(site_data.TRACKS)
     build.build(tmp_path / "out", root=tree(tmp_path))
     assert "<h2>qLDPC memory</h2>" in read(tmp_path, "index.html")
-    assert "Color-code memory" not in read(tmp_path, "index.html")  # no task before suite version 0.2 (issue #278)
+    assert "<h2>Color-code memory</h2>" in read(tmp_path, "index.html")  # from suite version 0.2 (issue #278)
     assert "<dd>qLDPC memory (<code>qldpc-memory</code>)</dd>" in read(tmp_path, f"tasks/{QL}.html")
 
 
@@ -1115,7 +1117,7 @@ def test_a_frozen_board_shows_the_leaders_freeze_rate_until_it_has_an_official_r
     assert set(_line_ys(svg)) == {_base_y(svg, "Relay-BP (freeze run)")}
     assert "starts at the initial reigning record, Relay-BP (baseline)," in page
     # Its own result takes over.
-    add_baseline(root, "baseline-relaybp", QL, 44)
+    add_baseline(root, "baseline-relaybp-v02", QL, 44)
     home, page = pages()
     assert "confirm run" not in home + page and "freeze run" not in charts(page)[0] and NO_RESULT not in page
 
@@ -1303,7 +1305,7 @@ def charts(html_text):
 def test_task_pages_chart_the_reigning_record_per_regime_with_records_and_baseline_lines(tmp_path):
     root = tree(tmp_path)
     add_baseline(root, "baseline-bplsd0", QL, 40)
-    add_baseline(root, "baseline-relaybp", QL, 44)
+    add_baseline(root, "baseline-relaybp-v02", QL, 44)
     add_entry(root, "a1", {QL: task_result(QL, pooled(42))})
     add_entry(root, "a2", {QL: task_result(QL, pooled(30))}, record=(QL,))
     add_entry(root, "a3", {QL: task_result(QL, pooled(35))})
@@ -1351,7 +1353,7 @@ def _dot_y(svg, sid):
 
 def test_a_draft_significant_record_does_not_move_the_line(tmp_path):
     root = tree(tmp_path)
-    add_baseline(root, "baseline-relaybp", QL, 44)
+    add_baseline(root, "baseline-relaybp-v02", QL, 44)
     add_entry(root, "draftrec", {QL: task_result(QL, pooled(30))}, record=[QL], extra_env={"label": "draft"})
     build.build(tmp_path / "out", root=root)
     [svg] = charts(read(tmp_path, f"tasks/{QL}.html"))
@@ -1384,7 +1386,7 @@ def test_the_line_when_the_initial_leader_has_no_board_result(tmp_path):
 
 def test_an_initial_baseline_is_not_said_to_have_beaten_the_instance_specific_leader(tmp_path):
     root = tree(tmp_path)
-    add_baseline(root, "baseline-relaybp", QL, 44)
+    add_baseline(root, "baseline-relaybp-v02", QL, 44)
     build.build(tmp_path / "out", root=root)
     page = read(tmp_path, f"tasks/{QL}.html")
     assert page.count("the best pinned baseline, provisional until freeze") == 1
