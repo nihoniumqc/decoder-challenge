@@ -532,18 +532,43 @@ def leader_rows(board, name):
 
 def participate_block(status):
     """Three steps for a newcomer, each linking to its part of SUBMIT.md."""
-    steps = [("Write a decoder.", "A <code>sinter.Decoder</code> in pure Python, with optional weights of at most "
+    steps = [("Write a decoder", "A <code>sinter.Decoder</code> in pure Python, with optional weights of at most "
               "10 MB. It runs on one CPU with no network.", "1-write-the-decoder"),
-             ("Test it locally.", "Build the suite and the worker image, run the validity checks, then decode one "
+             ("Test it locally", "Build the suite and the worker image, run the validity checks, then decode one "
               "task against the reigning record.", "2-test-it-locally"),
-             ("Open a pull request.", "Add one directory, <code>submissions/&lt;id&gt;/</code>, and nothing else. "
+             ("Open a pull request", "Add one directory, <code>submissions/&lt;id&gt;/</code>, and nothing else. "
               "When the checks pass, a maintainer starts the official run.", "3-open-a-pull-request")]
-    items = "".join(f"<li><b>{t}</b> {d} <a href='{REPO}/SUBMIT.md#{a}'>How</a></li>" for t, d, a in steps)
+    # role=list: a list without bullets is not announced as one by every screen reader.
+    items = "".join(f"<li class=card><span class=n aria-hidden=true>{i}</span><h3>{t}</h3>"
+                    f"<p>{d} <a href='{REPO}/SUBMIT.md#{a}'>How to {t[0].lower()}{t[1:]}</a></p></li>"
+                    for i, (t, d, a) in enumerate(steps, 1))
     note = ("" if status == "frozen" else "<p class=note>The suite is not frozen yet, so every result is labelled "
             f"draft. <a href='{REPO}/SUBMIT.md'>SUBMIT.md</a> explains what that means for an entry.</p>")
-    return (f"<section class=participate><h2>Participate</h2><ol class=steps>{items}</ol>{note}"
+    return (f"<section class=participate><h2>Participate</h2><ol class=how role=list>{items}</ol>{note}"
             f"<p class=note>Questions: <a href='faq.html'>FAQ</a> &middot; <a href='rules.html'>rules</a>.</p>"
             "</section>")
+
+
+def stats_strip(board):
+    """The board in four figures, under the home page's hero."""
+    entries = list(board["entries"].values())
+    baselines = sum(1 for e in entries if e.get("baseline"))
+    records = [is_draft(e, t) for e in entries if not e.get("baseline")
+               for t in (e["envelope"].get("tasks") or {}) if is_record(e, t)]
+    per_category = categories.families(board["tasks"])
+    budgets = (" and ".join(f"{len(names)} ranked within {c} time" for c, names in per_category.items())
+               if has_categories(board) else "each run in both memory bases")
+    drafts = f", {sum(records)} of them draft" if any(records) else ""
+    cards = [(len(categories.tasks_of(board["tasks"])), "tasks", budgets),
+             (len(entries), "official results", f"{len(entries) - baselines} submitted, {baselines} pinned baseline{'s' if baselines != 1 else ''}"),
+             (len(records), "significant records",
+              f"<a href='significant-records.html'>every record</a>{drafts}" if records else
+              "the pinned baselines still lead"),
+             (esc(board["suite"]["version"]), "suite version", f"{esc(board['status'])} "
+              f"(<a href='{REPO}/CHANGELOG.md'>changelog</a>)")]
+    return "<div class=statsbar>" + "".join(
+        f"<div class=stat-card><div class=v>{v}</div><div class=l>{name}</div><div class=sub>{sub}</div></div>"
+        for v, name, sub in cards) + "</div>"
 
 
 def home_page(board):
@@ -554,6 +579,7 @@ def home_page(board):
                status, "")
     P.append("<main class=wrap id=main tabindex=-1>")
     P.append(f'<script type="application/ld+json">{json_for_html(dataset_json(board))}</script>')
+    P.append(stats_strip(board))
     if board["updated"]:
         P.append(f"<p class=note>Latest result added on <time datetime={board['updated']}>{board['updated']}</time>.</p>")
     P.append(participate_block(status))
