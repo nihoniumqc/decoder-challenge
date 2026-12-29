@@ -714,7 +714,11 @@ def test_a_github_merge_line_names_a_branch_not_a_repository():
 
 
 def test_dependabot_pr_body_skips_scaffolding_checks(tmp_path):
+    root, _ = _git_repo(tmp_path)
     body = tmp_path / "body.md"
     body.write_text("Bumps foo from 1.0 to 1.1.\n\n<!-- dependabot release note -->\n- [ ] upstream checklist item\n")
-    assert run("--files", "--body-file", body, "--pr-author", "alice").returncode == 1
-    assert run("--files", "--body-file", body, "--pr-author", "dependabot[bot]").returncode == 0
+    alice = run("--root", root, "--base", "main", "--files", "--body-file", body, "--pr-author", "alice")
+    assert alice.returncode == 1
+    assert "leftover scaffolding" in alice.stdout
+    bot = run("--root", root, "--base", "main", "--files", "--body-file", body, "--pr-author", "dependabot[bot]")
+    assert bot.returncode == 0, bot.stdout + bot.stderr
