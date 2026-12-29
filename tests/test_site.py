@@ -299,7 +299,7 @@ def test_entry_page_shows_measured_derived_and_both_seeds(tmp_path):
     build.build(tmp_path / "out", root=root)
     entry = read(tmp_path, "entries/e1.html")
     assert "<dt>Wall-clock</dt><dd>-, measured" in entry
-    assert "{&quot;compile_seconds&quot;: 1, &quot;decode_seconds&quot;: 2.5}" in entry
+    assert "<dl class=kv><dt>Compile</dt><dd>1 s</dd><dt>Decode</dt><dd>2.5 s</dd></dl>" in entry
     assert "<dt>Peak memory</dt><dd>128 MB" in entry
     assert "8.60e-04" in entry and "1,163" in entry and "of 10<sup>6</sup>" in entry
     assert "31 wins, 3 losses; p = 1.20e-06" in entry
@@ -613,7 +613,7 @@ def test_single_fault_gate_pass_rates_are_published_on_board(tmp_path):
     assert "Pinned baselines: single-fault gate" in index
     assert "99.5%" in index and "99.1%" in index and "100.0%" in index and "98.7%" in index
     entry = read(tmp_path, "entries/baseline-bplsd0.html")
-    assert "bar 98.0%" in entry and "X no-flip 99.5%, flip 99.1%" in entry and "Z no-flip 100.0%, flip 98.7%" in entry
+    assert "Bar 98.0%" in entry and "X no-flip 99.5%, flip 99.1%" in entry and "Z no-flip 100.0%, flip 98.7%" in entry
     row = json.loads(read(tmp_path, "leaderboard.json"))["entries"][0]
     assert row["gate_x_no_flip"] == 0.995 and row["gate_x_flip"] == 0.991
     assert row["gate_z_no_flip"] == 1.0 and row["gate_z_flip"] == 0.987
@@ -636,9 +636,13 @@ def test_the_entry_page_shows_single_fault_rates_on_the_declared_tasks(tmp_path)
     assert f"{QL}: failed: X no-flip 100.0%, flip 50.0% &middot; Z no-flip 100.0%, flip 50.0%" in entry
     assert f"{SURF}: failed: exit 1: &lt;boom&gt;" in entry
     assert "qldpc-memory, all sampled faults together: passed: 98.0% (1,764 of 1,800)" in entry
-    assert "<dt>out-of-suite surface code</dt><dd>passed</dd>" in entry
+    assert "aria-hidden=true>&#10003;</span><div><b>out-of-suite surface code</b>: passed</div></li>" in entry
+    # A failed check gives its reason, and its rates are open already.
+    assert ("aria-hidden=true>&#10007;</span><div><b>single faults</b>: failed: single faults failed on two tasks"
+            "<details class=more open>") in entry
     for code in ("qLDPC", "color"):
-        assert f"<dt>out-of-suite {code} code</dt><dd>passed (bar 98.0%): X no-flip 100.0%, flip 99.0%" in entry
+        assert (f"<b>out-of-suite {code} code</b>: passed<details class=more><summary>Pass rates</summary>"
+                "<p>Bar 98.0%: X no-flip 100.0%, flip 99.0%") in entry
 
 
 def test_entry_page_shows_each_decoders_calibrated_cap_and_cpu(tmp_path):
@@ -703,7 +707,8 @@ def test_the_ledger_marks_draft_attempts_and_the_gate_note_reads_the_suite_bar(t
 
 
 def card(index, task):
-    return index[index.index(f"tasks/{task}.html"):].split("</dl>")[0]
+    """The task's card on the home page, the details it opens included."""
+    return index[index.index(f"tasks/{task}.html"):].split("</dl></details>")[0]
 
 
 def test_cards_name_the_leader_by_method_and_share_one_row_when_the_regimes_agree(tmp_path):
@@ -861,7 +866,7 @@ SHOTS_NOTE = "Rates come from different shots. Only a paired test on the same sh
 
 
 def task_card(tmp_path, task):
-    return card(read(tmp_path, "index.html").replace("</dl><p class=note>", "<p class=note>"), task)
+    return card(read(tmp_path, "index.html"), task)
 
 
 def test_a_best_lfr_that_is_not_the_leaders_names_its_entry_and_says_why(tmp_path):
@@ -1164,7 +1169,7 @@ def test_the_faq_is_built_and_linked_from_every_page(tmp_path):
     add_entry(root, "e1", {SURF: task_result(SURF, pooled(12))})
     build.build(tmp_path / "out", root=root)
     faq = read(tmp_path, "faq.html")
-    assert faq.count("<div class=faq>") >= 6 and "What does DNF mean?" in faq
+    assert faq.count("<details class=faq>") == len(site_pages.FAQ) and "What does DNF mean?" in faq
     for page, rel in (("index.html", ""), ("rules.html", ""), (f"tasks/{SURF}.html", "../"), ("entries/e1.html", "../")):
         assert f'<a href="{rel}faq.html">FAQ</a>' in read(tmp_path, page), page
     locs = [u.text for u in ET.fromstring(read(tmp_path, "sitemap.xml")).iter(
@@ -1982,3 +1987,89 @@ def test_the_three_steps_are_numbered_cards(tmp_path):
     block = index[index.index("<section class=participate>"):index.index("</section>")]
     assert re.findall(r"<li class=card><span class=n aria-hidden=true>(\d)</span><h3>([^<]+)</h3>", block) == [
         ("1", "Write a decoder"), ("2", "Test it locally"), ("3", "Open a pull request")]
+
+
+def test_a_task_card_shows_the_headline_figures_and_folds_the_rest(tmp_path):
+    build.build(tmp_path / "out", root=tree(tmp_path))
+    top, details = card(read(tmp_path, "index.html"), QL).split("<details class=more><summary>Task details</summary>")
+    assert re.findall(r"<dt>([^<]+)</dt>", top) == [
+        "Leader, both regimes", "Best LFR on the board", "Valid entries", "Significant records"]
+    assert {"Role", "Code", "Shots per basis", "Shards", "Time cap"} <= set(re.findall(r"<dt>([^<]+)</dt>", details))
+
+
+def test_an_entrys_facts_are_grouped_into_cards(tmp_path):
+    root = tree(tmp_path)
+    r = task_result(SURF, pooled(12), self_reported={"x_decode_seconds": 1234.5, "<i>beam</i>": 4.0})
+    add_entry(root, "e1", {SURF: r}, extra_env={"stage_a": {SURF: {"claimed": True, "p": 0.4}}})
+    build.build(tmp_path / "out", root=root)
+    page = read(tmp_path, "entries/e1.html")
+    cards = dict(re.findall(r"<section class=factcard><h4>([^<]+)</h4>(.*?)</section>", page, re.S))
+    assert list(cards) == ["Accuracy", "Cost", "Significance test", "Derived"]
+    for title, facts in (("Accuracy", ("Block LFR", "Per basis", "Reigning record, same shots")),
+                         ("Cost", ("Wall-clock", "Time cap", "Runner CPU", "Peak memory", "Self-reported")),
+                         ("Significance test", ("Seed A, paired", "Verdict")), ("Derived", ("&epsilon;<sub>r</sub>", "Q"))):
+        assert all(f"<dt>{f}</dt>" in cards[title] for f in facts), title
+    assert "<dt>X decode</dt><dd>1,234 s</dd>" in cards["Cost"] and "<dt>&lt;i&gt;beam&lt;/i&gt;</dt><dd>4</dd>" in cards["Cost"]
+
+
+@pytest.mark.parametrize("value, text", [
+    (None, "-"), ({}, "-"), ("<b>", "&quot;&lt;b&gt;&quot;"),
+    ({"a": True, "b": [1, "<"], "c": "<x>"}, "<dl class=kv><dt>A</dt><dd>true</dd><dt>B</dt><dd>[1, &quot;&lt;&quot;]</dd>"
+                                               "<dt>C</dt><dd>&lt;x&gt;</dd></dl>")])
+def test_self_reported_figures_of_any_shape_are_escaped(value, text):
+    assert site_pages.self_reported_rows(value) == text
+
+
+def crumbs(page):
+    trail = re.search(r'<nav class=crumbs aria-label="Breadcrumb"><ol role=list>(.*?)</ol></nav>', page)
+    return trail and re.findall(r'<li>(?:<a href="([^"]*)">)?([^<]*)', trail[1])
+
+
+def test_every_page_but_the_board_has_breadcrumbs_and_a_lower_hero(tmp_path):
+    root = tree(tmp_path)
+    add_entry(root, "e1", {SURF: task_result(SURF, pooled(12))})
+    build.build(tmp_path / "out", root=root)
+    index = read(tmp_path, "index.html")
+    assert crumbs(index) is None and "<header class=hero>" in index
+    assert crumbs(read(tmp_path, f"tasks/{QL}.html"))[:2] == [
+        ("../index.html", "Board"), ("../index.html#qldpc-memory", "qLDPC memory")]
+    assert crumbs(read(tmp_path, f"tasks/{QL}.html"))[2][1].startswith("[[72,12,6]] at p = ")
+    assert "<section class=track id=qldpc-memory>" in index
+    assert crumbs(read(tmp_path, "entries/e1.html")) == [("../index.html", "Board"), ("", "e1")]
+    for page in ("rules.html", "faq.html", "references.html", "attempts.html", "significant-records.html"):
+        text = read(tmp_path, page)
+        assert crumbs(text)[0] == ("index.html", "Board") and len(crumbs(text)) == 2, page
+        assert '<header class="hero compact">' in text, page
+    assert crumbs(read(tmp_path, "404.html"))[0][0].startswith("https://")
+
+
+def test_every_faq_answer_has_a_topic_and_an_id_a_link_can_open(tmp_path):
+    assert {q for q, _ in site_pages.FAQ} <= set(site_pages.FAQ_PLACES)
+    ids = [i for _, i in site_pages.FAQ_PLACES.values()]
+    assert len(set(ids) | set(site_pages.FAQ_TOPICS)) == len(ids) + len(site_pages.FAQ_TOPICS)
+    build.build(tmp_path / "out", root=tree(tmp_path))
+    page = read(tmp_path, "faq.html")
+    assert re.findall(r"<h2 id=(\w+)>", page) == ["concepts", "tasks", "submitting", "judging"]
+    for q, _ in site_pages.FAQ:
+        # Inside the <details>, so that a browser opens it for a link to the id.
+        assert (f"<details class=faq><summary><h3>{html.escape(q)}</h3></summary><div id={site_pages.FAQ_PLACES[q][1]}>"
+                in page), q
+
+
+def test_the_secondary_columns_are_hidden_until_the_checkbox_above_the_table_is_ticked(tmp_path):
+    root = tree(tmp_path)
+    add_entry(root, "e1", {QL: task_result(QL, pooled(12))})
+    add_entry(root, "e2", {QL: task_result(QL, pooled(12))}, regime="instance_specific")
+    build.build(tmp_path / "out", root=root)
+    page = read(tmp_path, f"tasks/{QL}.html")
+    assert [lab for _, lab, c in site_pages.BOARD_COLS if "sec" not in c.split()] == [
+        "Entry", "Level", "Block LFR, 95% interval", "Failures / shots", "Time", "Authors"]
+    # The checkbox, its label and the table are neighbours, which is what the style rule needs.
+    boxes = re.findall(r"<input type=checkbox class=coltoggle id=([\w-]+)><label for=([\w-]+)>Show more columns "
+                       r"<span class=note>\((.*?)\)</span></label><div class=boardwrap", page)
+    assert boxes == [(f"more-columns-{r}",) * 2 + ("Per basis, &epsilon;<sub>r</sub>, Q, Peak MB",)
+                     for r in ("general", "instance-specific")]
+    assert ".coltoggle:not(:checked)+label+.boardwrap .sec{display:none}" in read(tmp_path, "style.css")
+    row = page[page.index("<td data-label='Entry'>"):].split("</tr>")[0]
+    assert re.findall(r"<td data-label='([^']+)' class=(?:'num sec'|sec)>", row) == ["Per basis", "\u03b5_r", "Q", "Peak MB"]
+    assert "<script" not in page

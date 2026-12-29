@@ -6,7 +6,7 @@
 #     through safe_url, keeps image syntax literal, caps headings at h5, and drops a leading byte-order mark and
 #     control and bidirectional characters; upstream's
 #     fieldnotes link not ported (this board has no fieldnotes page); a skip link, the fonts served from the site,
-#     a footer block that links the three challenges, and the current page marked in the navigation; otherwise unchanged
+#     a footer block that links the three challenges, the current page marked in the navigation, and breadcrumbs with a lower hero on every page but the board; otherwise unchanged
 """Shared HTML helpers: site URLs, safe URL and JSON embedding, the page head and Markdown.
 
 Also the author formatting, and the hero and footer every page carries.
@@ -332,12 +332,21 @@ NAV = (("index.html", "Board"), ("significant-records.html", "Significant record
        ("references.html", "References"))
 
 
-def page_hero(title, lead, rel="", current=None):
-    """Return the hero banner: brand, title, lead and the top navigation, with the link to ``current`` marked."""
+def breadcrumbs(crumbs):
+    """The path from the board to this page, from (name, link) pairs; the page itself has no link."""
+    items = "".join(f'<li><a href="{html.escape(href, quote=True)}">{html.escape(name)}</a></li>' if href else
+                    f"<li>{html.escape(name)}</li>" for name, href in crumbs)
+    return f'<nav class=crumbs aria-label="Breadcrumb"><ol role=list>{items}</ol></nav>' if items else ""
+
+
+def page_hero(title, lead, rel="", current=None, crumbs=()):
+    """Return the hero banner: brand, title, lead and the top navigation, with the link to ``current`` marked.
+
+    A page with ``crumbs``, so every page but the board, has them above its title, and a lower hero."""
     links = "".join(f'<a href="{rel}{page}"{" aria-current=page" if page == current else ""}>{name}</a>'
                     for page, name in NAV)
     return (
-        "<header class=hero>" + HERO_FLOW + "<div class=wrap>"
+        f"<header class={'\"hero compact\"' if crumbs else 'hero'}>" + HERO_FLOW + "<div class=wrap>"
         "<div class=brand>"
         "<span class=brandmark>"
         '<a href="https://unitary.foundation" '
@@ -345,7 +354,7 @@ def page_hero(title, lead, rel="", current=None):
         "</span>"
         f'<a class="lbcta herocta" href="{REPO}/SUBMIT.md">Submit a decoder</a>'
         "</div>"
-        f"<h1>{title}</h1>"
+        f"{breadcrumbs(crumbs)}<h1>{title}</h1>"
         f"<p>{lead}</p>"
         "<nav class=topnav>"
         f"{links}"
