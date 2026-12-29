@@ -1937,6 +1937,22 @@ def test_the_styles_that_keep_text_inside_its_box():
     assert "color:inherit" in hero and "background:rgba(255,255,255,.14)" in hero
 
 
+def test_the_logo_is_valid_svg_and_drawn_once():
+    root = ET.fromstring(site_assets.FAVICON)
+    lit = [e for e in root.iter("{http://www.w3.org/2000/svg}g") if e.get("fill") == site_assets.HILITE]
+    assert [(int(c.get("cx")), int(c.get("cy"))) for g in lit for c in g] == list(site_assets.MARK_EVENTS)
+    # The path joins the two events, and every point of the 3 x 3 grid is on it, an event or a quiet check.
+    assert (site_assets.MARK_PATH[0], site_assets.MARK_PATH[-1]) == site_assets.MARK_EVENTS
+    assert {*site_assets.MARK_PATH, *site_assets.MARK_QUIET} == {(x, y) for x in (16, 32, 48) for y in (16, 32, 48)}
+
+
+def test_the_desktop_table_styles_are_written_once():
+    css = site_assets.CSS + site_assets.BOARD_CSS
+    wide = re.sub(r"@media[^{]*\{(?:[^{}]*\{[^{}]*\})*\s*\}", "", css)
+    for selector in ("table.board", "table.board th", "table.board td.num"):
+        assert len(re.findall(r"(?:^|[}\n])" + re.escape(selector) + r"\{", wide)) == 1, selector
+
+
 def test_every_class_in_the_stylesheet_is_used_by_the_site():
     css = re.sub(r"/\*.*?\*/", "", site_assets.CSS + site_assets.BOARD_CSS, flags=re.S)
     selectors = re.findall(r"([^{}]+)\{", css)

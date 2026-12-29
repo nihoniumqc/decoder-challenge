@@ -13,6 +13,8 @@ import math
 import struct
 import zlib
 
+import site_assets
+
 WIDTH = 1200
 HEIGHT = 630
 
@@ -197,15 +199,16 @@ def og_image_png(site_url):
     rows = _background()
     _box(rows, 72, 56, 76, 8, 4, YELLOW, 1.0, 0.0)
 
-    # The board's mark: the six-node cycle of site_assets.MARK.
-    mx, my = 104, 128
+    # The board's mark, site_assets.MARK, whose tile is 62 units wide.
+    mx, my, s = 104, 128, 76 / 62
     _box(rows, mx - 38, my - 38, 76, 76, 16, PANEL, 0.95, 0.22)
-    ring = [(mx, my - 22), (mx - 20, my - 11), (mx - 20, my + 11), (mx, my + 22), (mx + 20, my + 11), (mx + 20, my - 11)]
-    for a, b in zip(ring, ring[1:] + ring[:1]):
-        _line(rows, *a, *b, 2.2, WHITE, 0.88)
-    for p in ring[1:]:
-        _disc(rows, *p, 5.2, WHITE)
-    _disc(rows, *ring[0], 6, YELLOW)
+    at = lambda point: (mx + (point[0] - 32) * s, my + (point[1] - 32) * s)  # noqa: E731
+    for p in site_assets.MARK_QUIET:
+        _disc(rows, *at(p), 4 * s, WHITE, 0.75)
+    for a, b in zip(site_assets.MARK_PATH, site_assets.MARK_PATH[1:]):
+        _line(rows, *at(a), *at(b), 2.5 * s, YELLOW)
+    for p in site_assets.MARK_EVENTS:
+        _disc(rows, *at(p), 7 * s, YELLOW)
 
     _text(rows, "UNITARY FOUNDATION", 162, 117, 15, 22, 2, YELLOW, 0.95, 0.45)
     _text(rows, "DECODER", 72, 206, 46, 68, 5, WHITE)
