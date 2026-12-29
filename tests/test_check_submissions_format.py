@@ -1,6 +1,6 @@
 # Provenance: copied from unitaryfoundation/synthesis-challenge
 #   path: tests/test_check_submissions_format.py
-#   commit: 07896f457333dfe81903334aed01090c5ecc182a
+#   commit: f1db4f9bdf684a7c9e82f06eed2b4baf9b363f89
 #   adapted: rewritten for decoder submissions: canonical envelope form plus the schema, decoder, task, artifact and weights rules
 """The submission format check: a decoder submission's envelope, modules and weights."""
 

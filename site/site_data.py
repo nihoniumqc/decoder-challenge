@@ -169,7 +169,7 @@ def _handles(authors):
 
 
 def attempts_used(attempts, sid, authors, task, version=None):
-    """Official attempts on ``(task, version)`` by ``authors``, up to and including ``sid``'s own ledger row.
+    """Official attempts on ``(task, version)`` by ``authors``, up to and including ``sid``'s last ledger row.
 
     RULES.md: each author has at most three attempts per task and task
     version, shared across both regimes. Handles compare case-insensitively.
@@ -183,13 +183,10 @@ def attempts_used(attempts, sid, authors, task, version=None):
     mine = _handles(authors)
     if not mine:
         return 0
-    upto = []
-    for a in attempts:
-        if ((a.get("task_versions") or {}).get(task) or a.get("task_version")) != version:
-            continue
-        upto.append(a)
-        if a.get("submission_id") == sid:
-            break
+    rows = [a for a in attempts
+            if ((a.get("task_versions") or {}).get(task) or a.get("task_version")) == version]
+    last = max((i for i, a in enumerate(rows) if a.get("submission_id") == sid), default=len(rows) - 1)
+    upto = rows[:last + 1]
     return max(early_stop.attempts_used(upto, h, task, version) for h in mine)
 
 

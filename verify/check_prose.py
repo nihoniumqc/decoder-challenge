@@ -1,10 +1,10 @@
 # Provenance: copied from unitaryfoundation/synthesis-challenge
 #   path: verify/check_prose.py
-#   commit: f80f39f50670e658179f6884896e9714d8677693
+#   commit: f1db4f9bdf684a7c9e82f06eed2b4baf9b363f89
 #   adapted: decoder-challenge's top-level directories and file types; decoder-challenge on the public list; the `synth submit` footer rule dropped; weights left out of the added lines;
 #     the PR body's unfilled-template rule refuses any `<...>` placeholder left in its prose, the template's placeholder-only code spans, and any placeholder in its Local check
 #     paragraph, however the labels are styled; upstream's fieldnote binding on modify and delete, its shared frontmatter parser and its starter/ directory not ported
-#     (fieldnotes/ is a trusted path here, so only a maintainer merges a change to it, after reading it, and there is no starter/)
+#     (fieldnotes/ is a trusted path here, so only a maintainer merges a change to it, after reading it, and there is no starter/); ported Dependabot PR body scaffolding exemption (4d2c945)
 """Check that a PR body and its notes only point at things a reader can open.
 
 The board's durable value is the evidence trail, and an evidence trail that cites
@@ -65,6 +65,9 @@ import os
 import re
 import subprocess
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import attribution  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -511,7 +514,7 @@ def unlisted_repositories(text):
     return owned + refs + bare
 
 
-def check_text(text, label, root, problems, note_id=None, near=None, body=False):
+def check_text(text, label, root, problems, note_id=None, near=None, body=False, scaffolding=True):
     external_ok = bool(EXTERNAL_MARKERS.search(text))
     ignore = gitignore_patterns(root)
 
@@ -532,7 +535,7 @@ def check_text(text, label, root, problems, note_id=None, near=None, body=False)
     for name in unlisted_repositories(text):
         add("names a repository that is not listed as public", name)
 
-    for why, pat in SCAFFOLDING:
+    for why, pat in SCAFFOLDING if scaffolding else ():
         if pat.search(text):
             add("leftover scaffolding", why)
 
@@ -771,7 +774,10 @@ def main(argv):
 
     if args.body_file:
         with open(args.body_file, encoding="utf-8") as f:
-            check_text(f.read(), BODY_LABEL, root, problems, body=True)
+            # Dependabot's description quotes other projects' release notes, whose
+            # comments and checklists are not scaffolding anyone here left behind.
+            check_text(f.read(), BODY_LABEL, root, problems, body=True,
+                       scaffolding=args.pr_author != attribution.DEPENDABOT)
 
     if args.pr_author:
         added = added_fieldnotes(args.base, root)

@@ -1,6 +1,6 @@
 # Provenance: copied from unitaryfoundation/synthesis-challenge
 #   path: verify/run_pr_checks.py
-#   commit: 07896f457333dfe81903334aed01090c5ecc182a
+#   commit: f1db4f9bdf684a7c9e82f06eed2b4baf9b363f89
 #   adapted: the duplicate check compares decoders; --repo and --pr-number default to the Actions environment
 """Run every repository check on a pull request, from the trusted checkout.
 
