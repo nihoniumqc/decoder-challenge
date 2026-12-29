@@ -27,7 +27,7 @@ Every circuit is a memory experiment from [`unitaryfoundation/qldpc-challenge`](
 | `surface-memory` | `[[49,1,7]]` rotated surface code | 0.002 | 7 | ranked, reference | EBP+PyMatching, 0.35% | EBP+PyMatching | 9,400 | 60,300 |
 | `qldpc-memory` | `[[102,8,6]]` planar code with open boundaries | 0.0035 | 6 | ranked | Relay-BP `relay_n30_g010_sf` | Relay-BP `relay_n1_g035_sf` | 560 | 3,750 |
 | `qldpc-memory` | `[[130,14,6]]` lifted-product code | 0.003 | 6 | ranked | Relay-BP | Relay-BP `relay_n1_g010_bb` | 680 | 4,570 |
-| `qldpc-memory` | `[[90,4,9]]` code with weight-5 checks | 0.004 | 9 | ranked | not ranked | Relay-BP `relay_n1_g035_sf` | - | 1,900 |
+| `qldpc-memory` | `[[90,4,9]]` code with weight-5 checks | 0.0045 | 9 | ranked | not ranked | Relay-BP `relay_n1_g035_sf` | - | 2,130 |
 | `qldpc-memory` | `[[104,30,8]]` pair-partition code with weight-8 checks | 0.003 | 8 | ranked | not ranked | Relay-BP `relay_n1_g035_sf` | - | 740 |
 | `color-memory` | `[[37,1,7]]` triangular 2D color code | 0.003 | 7 | ranked | Relay-BP `relay_n10_g065_sf` | VibeLSD `vibelsd_l32_m1` | 1,310 | 8,780 |
 | correctness gate | single-fault checks on `[[25,1,5]]`, `[[30,4,6]]` and the declared tasks, and a 20-shot `[[72,12,6]]` smoke check | | | not ranked | | | | |

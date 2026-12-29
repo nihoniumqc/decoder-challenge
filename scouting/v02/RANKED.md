@@ -72,6 +72,24 @@ This uses `mde` of `site/site_limits.py` with r = 1, 16 shards and a level of 0.
 
 **`[[90,4,9]]` is therefore ranked at 1x only.** At 0.5% it would have about 46 failures in a whole official run. A new decoder would have to remove more than half of them. The rate itself is uncertain (0.3% to 0.9%). The alternative, a higher error rate, would have needed a new tuning.
 
+### `[[90,4,9]]` moved to p = 0.0045
+
+Added on 29 December 2026 ([#285](https://github.com/unitaryfoundation/decoder-challenge/issues/285)). The sections above are about p = 0.004, where few failures are left to compare. v0.2 ranks the code at p = 0.0045 instead, still at 1x only and with the same first record.
+
+**It fits the 1x limit there.** Five jobs in the worker container ([run](https://github.com/unitaryfoundation/decoder-challenge/actions/runs/52479001147)), each decoder beside serial BP+LSD-0 in the same job. The limit is 1.05:
+
+| Decoder | Times serial BP+LSD-0, median (range) |
+| --- | ---: |
+| `relay_n1_g035_sf` | 0.67 (0.61 to 0.82) |
+| `relay_n30_g010_sf` | 6.40 (5.95 to 6.62) |
+| `relay_n10_g010_bb` | 6.80 (6.27 to 6.97) |
+
+Jobs that decoded the same number of shots decoded the same shots, so for the two slow settings the five jobs are one sample of shots.
+
+**A slower decoder did not help.** On the same 1,000 shots, in local tests outside the container, `relay_n1_g035_sf` failed on 21, `relay_n30_g010_sf` on 23 and serial BP+LSD-0 on 58. The settings were tuned at 0.004 and not again.
+
+**Budget:** 2,130 shots per basis by the 6,000 s rule. Serial BP+LSD-0 took 1.41 s per shot in the median job and 1.82 s in the slowest, which would need about 7,800 s, within the 9,000 s cap. The smallest detectable reduction at 1x goes from 17% to about 10% (8% to 13%) at r = 1, if the record fails on 2.1% of shots (1.4% to 3.2%).
+
 ## Proposal
 
 | Task | Category | Shots per basis and shard | Nominal cap | Starting baseline | Smallest detectable reduction |

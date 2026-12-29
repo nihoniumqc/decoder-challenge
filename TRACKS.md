@@ -24,7 +24,7 @@ Every task is a memory experiment run in the X and the Z memory basis, with the 
 | `surface-memory.49-1-7` | `[[49,1,7]]` rotated surface code | decomposed model | 0.002 | 7 | 336 | 1 | 6,091 / 6,090 |
 | `qldpc-memory.102-8-6` | `[[102,8,6]]` planar code with open boundaries | qldpc-challenge's syndrome circuit | 0.0035 | 6 | 996 | 8 | 20,551 / 20,536 |
 | `qldpc-memory.130-14-6` | `[[130,14,6]]` lifted-product code | qldpc-challenge's syndrome circuit | 0.003 | 6 | 720 | 14 | 20,270 / 20,190 |
-| `qldpc-memory.90-4-9` | `[[90,4,9]]` code with weight-5 checks | qldpc-challenge's syndrome circuit | 0.004 | 9 | 1,620 | 4 | 30,420 / 30,150 |
+| `qldpc-memory.90-4-9` | `[[90,4,9]]` code with weight-5 checks | qldpc-challenge's syndrome circuit | 0.0045 | 9 | 1,620 | 4 | 30,420 / 30,150 |
 | `qldpc-memory.104-30-8` | `[[104,30,8]]` pair-partition code with weight-8 checks | qldpc-challenge's syndrome circuit | 0.003 | 8 | 2,496 | 30 | 49,738 / 49,738 |
 | `color-memory.37-1-7` | `[[37,1,7]]` triangular 2D color code | superdense syndrome circuit | 0.003 | 7 | 252 | 1 | 9,941 / 9,143 |
 
@@ -57,7 +57,7 @@ The surface-code models have their errors decomposed into edges, so matching dec
 | `surface-memory.49-1-7.1x` | 60,300 | 9,000 s |
 | `qldpc-memory.102-8-6.1x` | 3,750 | 9,000 s |
 | `qldpc-memory.130-14-6.1x` | 4,570 | 9,000 s |
-| `qldpc-memory.90-4-9.1x` | 1,900 | 9,000 s |
+| `qldpc-memory.90-4-9.1x` | 2,130 | 9,000 s |
 | `qldpc-memory.104-30-8.1x` | 740 | 9,000 s |
 | `color-memory.37-1-7.1x` | 8,780 | 9,000 s |
 
@@ -140,7 +140,7 @@ Before the freeze, the freeze measurements checked retuned baselines, Relay-BP, 
 
 Version 0.2.0 added four tasks on the `qldpc-memory` track and one on a new track, `color-memory` ([#215](https://github.com/unitaryfoundation/decoder-challenge/issues/215)). The circuits of the first four are read from the same commit as the v0.1 tasks', and [`suite/color_code.py`](suite/color_code.py) generates those of the color code. The four v0.1 tasks stay ranked with their v0.1 budgets, and gained a 1x record ([#240](https://github.com/unitaryfoundation/decoder-challenge/issues/240)).
 
-`[[90,4,9]]` is ranked at 1x only because its best 10x baseline fails on about 0.5% of shots, too few for a new decoder to show an improvement. The shot budgets come from timings in the worker container, and the starting baselines from tuning runs ([`scouting/v02/RANKED.md`](scouting/v02/RANKED.md) for the first four codes, [`scouting/v02/COLOR.md`](scouting/v02/COLOR.md) for the color code, [#181](https://github.com/unitaryfoundation/decoder-challenge/issues/181)).
+`[[90,4,9]]` is ranked at 1x only, because no slower decoder tried there beats its 1x record: in local tests at p = 0.0045, `relay_n30_g010_sf` failed on 23 of 1,000 shots and `relay_n1_g035_sf` on 21. Its rate was raised from the 0.004 it was scouted at, which gave too few failures to compare decoders well ([#285](https://github.com/unitaryfoundation/decoder-challenge/issues/285)). The shot budgets come from timings in the worker container, and the starting baselines from tuning runs ([`scouting/v02/RANKED.md`](scouting/v02/RANKED.md) for the first four codes, [`scouting/v02/COLOR.md`](scouting/v02/COLOR.md) for the color code, [#181](https://github.com/unitaryfoundation/decoder-challenge/issues/181)).
 
 On `surface-memory.49-1-7` the 1x category is not a contest for faster decoders. EBP + PyMatching, the best baseline there, takes about 0.09 times serial BP+LSD-0's time in the official v0.1 runs, so it is the first record in both categories ([#293](https://github.com/unitaryfoundation/decoder-challenge/issues/293)). What the 1x category adds is precision: 60,300 shots per basis and shard instead of 9,400, so it can detect smaller improvements. A decoder that takes between 1 and 10 times serial BP+LSD-0's time can only enter the 10x one.
 

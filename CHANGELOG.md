@@ -10,7 +10,7 @@ Frozen from the start: the commit that set this version kept `frozen` ([#218](ht
 
 ### Tasks
 
-- Four more ranked tasks on the `qldpc-memory` track: `[[102,8,6]]` at p = 0.0035, `[[130,14,6]]` at 0.003, `[[90,4,9]]` at 0.004 and `[[104,30,8]]` at 0.003. The last two are ranked in the 1x time category only. They have their budgets, caps and tuned Relay-BP baselines. The four v0.1 tasks stay ranked, in both categories, and have 1x budgets, caps and first records too ([#240](https://github.com/unitaryfoundation/decoder-challenge/issues/240), [#215](https://github.com/unitaryfoundation/decoder-challenge/issues/215)).
+- Four more ranked tasks on the `qldpc-memory` track: `[[102,8,6]]` at p = 0.0035, `[[130,14,6]]` at 0.003, `[[90,4,9]]` at 0.0045 and `[[104,30,8]]` at 0.003. The last two are ranked in the 1x time category only. They have their budgets, caps and tuned Relay-BP baselines. The four v0.1 tasks stay ranked, in both categories, and have 1x budgets, caps and first records too ([#240](https://github.com/unitaryfoundation/decoder-challenge/issues/240), [#215](https://github.com/unitaryfoundation/decoder-challenge/issues/215)).
 - A ranked 2D color code task, `[[37,1,7]]` at p = 0.003, on a new track, `color-memory`, in both time categories. A `general` entry on that track is tested on the smaller color code `[[19,1,5]]`, and one on that track only skips the checks on surface codes ([#278](https://github.com/unitaryfoundation/decoder-challenge/issues/278)). Its first records are Relay-BP at 10x and VibeLSD, an ensemble of serial BP decoders, at 1x ([#181](https://github.com/unitaryfoundation/decoder-challenge/issues/181)).
 - The first records of the new tasks and of the 1x time category are in `board/leaders.json`. Those of the four v0.1 tasks keep their decoders, under the new ids `baseline-relaybp-v02` and `baseline-ebpmatching-v02` ([#218](https://github.com/unitaryfoundation/decoder-challenge/issues/218)). BP+LSD-0, BP+OSD-0 and Relay-BP are also pinned on `color-memory` ([#278](https://github.com/unitaryfoundation/decoder-challenge/issues/278)).
 
@@ -29,7 +29,7 @@ Frozen from the start: the commit that set this version kept `frozen` ([#218](ht
 | `surface-memory.49-1-7.1x` | 0.002 | 60,300 | 9,000 s |
 | `qldpc-memory.102-8-6.1x` | 0.0035 | 3,750 | 9,000 s |
 | `qldpc-memory.130-14-6.1x` | 0.003 | 4,570 | 9,000 s |
-| `qldpc-memory.90-4-9.1x` | 0.004 | 1,900 | 9,000 s |
+| `qldpc-memory.90-4-9.1x` | 0.0045 | 2,130 | 9,000 s |
 | `qldpc-memory.104-30-8.1x` | 0.003 | 740 | 9,000 s |
 | `color-memory.37-1-7.1x` | 0.003 | 8,780 | 9,000 s |
 

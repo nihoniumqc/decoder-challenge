@@ -107,13 +107,16 @@ def ranked(monkeypatch):
 
 
 def test_the_ranked_config_ran_the_tasks_of_v0_2(ranked):
-    """The rates, codes and redundancy are the suite's, so what was tuned is what is ranked."""
+    """The rates, codes and redundancy are the suite's, so what was tuned is what is ranked. [[90,4,9]] is
+    the exception: it was tuned at p = 0.004 and is ranked at 0.0045, where its record was timed again (issue #285)."""
     # The color code is tuned from its own config (issue #181), so only this config's codes are compared.
     tasks = {t["id"]: t for t in json.loads((ROOT / "suite" / "suite.json").read_text())["tasks"]
              if t["code"] in ranked["codes"]}
     assert len(tasks) == 2 * len(ranked["codes"])
     for stage in ("scout", "timing"):
         cells = {(j["code"], j["p"]) for j in scout.plan(stage)}
+        assert ("90-4-9", 0.004) in cells
+        cells = cells - {("90-4-9", 0.004)} | {("90-4-9", 0.0045)}
         assert cells == {(t["code"], t["p"]) for t in tasks.values()}
         for code, p in cells:
             for basis in "XZ":

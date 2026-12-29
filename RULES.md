@@ -8,7 +8,7 @@ Every circuit is a memory experiment, with as many rounds as the code distance. 
 
 | Track | Role | Tasks |
 | --- | --- | --- |
-| `qldpc-memory` | ranked | `[[72,12,6]]` bivariate bicycle at p = 0.004; `[[56,6,7]]` two-block group-algebra code at p = 0.004; `[[48,4,7]]` generalized bicycle with one flag at p = 0.0035; `[[102,8,6]]` planar code at p = 0.0035; `[[130,14,6]]` lifted-product code at p = 0.003; and, in the 1x time category only, `[[90,4,9]]` at p = 0.004 and `[[104,30,8]]` at p = 0.003 |
+| `qldpc-memory` | ranked | `[[72,12,6]]` bivariate bicycle at p = 0.004; `[[56,6,7]]` two-block group-algebra code at p = 0.004; `[[48,4,7]]` generalized bicycle with one flag at p = 0.0035; `[[102,8,6]]` planar code at p = 0.0035; `[[130,14,6]]` lifted-product code at p = 0.003; and, in the 1x time category only, `[[90,4,9]]` at p = 0.0045 and `[[104,30,8]]` at p = 0.003 |
 | `surface-memory` | ranked, reference | rotated surface code `[[49,1,7]]` at p = 0.002 |
 | `color-memory` | ranked | triangular 2D color code `[[37,1,7]]` at p = 0.003 |
 | correctness gate | not ranked | single-fault checks on `[[25,1,5]]`, `[[30,4,6]]`, `[[19,1,5]]` and the declared tasks, and a 20-shot `[[72,12,6]]` smoke check |

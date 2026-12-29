@@ -102,7 +102,7 @@
    "shots_per_basis": {
     "qldpc-memory.102-8-6": 3750,
     "qldpc-memory.130-14-6": 4570,
-    "qldpc-memory.90-4-9": 1900,
+    "qldpc-memory.90-4-9": 2130,
     "qldpc-memory.104-30-8": 740,
     "color-memory.37-1-7": 8780,
     "qldpc-memory.72-12-6": 4250,
@@ -123,7 +123,7 @@
    }
   }
  },
- "_budgets": "Shots per basis are what serial BP+LSD-0 decodes, both bases together, in 900 s for the 10x category and 6,000 s for 1x. Its time is the median of five jobs in the worker container: https://github.com/unitaryfoundation/decoder-challenge/actions/runs/51689243096 for the four codes and https://github.com/unitaryfoundation/decoder-challenge/actions/runs/52270339855 for the color code (scouting/v02/COLOR.md).",
+ "_budgets": "Shots per basis are what serial BP+LSD-0 decodes, both bases together, in 900 s for the 10x category and 6,000 s for 1x. Its time is the median of five jobs in the worker container: https://github.com/unitaryfoundation/decoder-challenge/actions/runs/51689243096 for three of the four codes, https://github.com/unitaryfoundation/decoder-challenge/actions/runs/52479001147 for [[90,4,9]] at p = 0.0045 (issue #285), and https://github.com/unitaryfoundation/decoder-challenge/actions/runs/52270339855 for the color code (scouting/v02/COLOR.md).",
  "_budgets_v01": "The 1x budgets of the four v0.1 tasks are what serial BP+LSD-0 decodes in 6,000 s, both bases together, rounded down. _serial_seconds_v01 is its time per shot in the worker container: the median of decode_seconds / (2 x shots_per_basis) over the cap_calibration of every claimant and leader job in board/results/ on 26 December 2026, 100 jobs on each qLDPC task and 192 on the surface task. slowest is the slowest of those jobs, which still needs less than 9,000 s for the budget. Time it again if the worker image changes.",
  "_serial_seconds_v01": {
   "qldpc-memory.72-12-6": {
@@ -287,11 +287,11 @@
    "redundancy": 2
   },
   {
-   "id": "qldpc-memory.90-4-9-x-p0.004",
+   "id": "qldpc-memory.90-4-9-x-p0.0045",
    "track": "qldpc-memory",
    "code": "90-4-9",
    "basis": "X",
-   "p": 0.004,
+   "p": 0.0045,
    "role": "scored",
    "redundancy": 2,
    "time_categories": [
@@ -299,11 +299,11 @@
    ]
   },
   {
-   "id": "qldpc-memory.90-4-9-z-p0.004",
+   "id": "qldpc-memory.90-4-9-z-p0.0045",
    "track": "qldpc-memory",
    "code": "90-4-9",
    "basis": "Z",
-   "p": 0.004,
+   "p": 0.0045,
    "role": "scored",
    "redundancy": 2,
    "time_categories": [

@@ -914,11 +914,11 @@
     "CIRC003": "pass"
    }
   },
-  "qldpc-memory.90-4-9-x-p0.004": {
+  "qldpc-memory.90-4-9-x-p0.0045": {
    "source_path": "circuits/90-4-9/memory_x.stim",
    "source_sha256": "09e2ed00e6bb9d384108bc2cb739e978e1fa0e2154b929ea8c5f47803335f2c6",
-   "circuit_sha256": "0c24c333d6b3df87634104cf9135ab448913b3e19d38cc64b36196e198687fb2",
-   "dem_sha256": "aba8a152e0c7023246279d1a4706284faa6a0e7f125137f6214107ee49dad01b",
+   "circuit_sha256": "ce4e9d53e45204547ffdcb03ac9382c43c909d22b5934db8707ab686ccc56156",
+   "dem_sha256": "a8d28b90ed9538d188c09cba244b7f5e2349153d6be0d781a91ba4fe60d23ecb",
    "detectors": 1620,
    "observables": 4,
    "mechanisms": 30420,
@@ -970,11 +970,11 @@
     "CIRC003": "pass"
    }
   },
-  "qldpc-memory.90-4-9-z-p0.004": {
+  "qldpc-memory.90-4-9-z-p0.0045": {
    "source_path": "circuits/90-4-9/memory_z.stim",
    "source_sha256": "327581a6af74f558b867132dcb1686069f2076b7b88cdab0a928be537ad5a31c",
-   "circuit_sha256": "7560353b1d8581d7f10cabb9230f85afc5ce068ea79c14f79fe4a6b4e0cdb990",
-   "dem_sha256": "edb0f10624e14e386d9a3b4b48644ec151983109617eb1feb06ebfce4525675c",
+   "circuit_sha256": "3ac4e3f6d0b574e0ac446ddc19989d21294c5aa0ddaf08fab354154f4c8e3e3b",
+   "dem_sha256": "994b3c327f1ea500c36dc0d008319001809f775ce43bf7f3c5f6f3e2ad27ae65",
    "detectors": 1620,
    "observables": 4,
    "mechanisms": 30150,
