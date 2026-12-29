@@ -11,12 +11,13 @@ import html
 import json
 import math
 
-from site_charts import running_best_svg, time_svg
-from site_data import (CODE_TEXT, REGIMES, TRACK_TITLES, TRACKS, categories, claimed_no_record, draft_baseline,
+from site_charts import interval_scale, interval_strip, running_best_svg, time_svg
+from site_data import (CODE_TEXT, REGIMES, TRACK_TITLES, TRACKS, categories, claimed_no_record, draft_baseline, early_stop,
                        evidence_level, has_categories, record_apart, shared_record, stopped_early, in_regime, is_draft, is_record, is_valid, known_answer_gate, leader, leader_name, method_name,
                        replaces_instance_specific, siblings, table_rows, task_budget, task_result, time_multiple, valid_rows)
+from site_explain import Terms, check_mark, claim_flow, family_text, glossary, margin_in_force, primer, rule_flow, rule_steps
 from site_exports import bibtex, dataset_json
-from site_limits import DISCORDANCE, POWER, leader_rate, limits
+from site_limits import BASIS_MARGIN, DISCORDANCE, FAMILY_ALPHA, POWER, leader_rate, limits
 from site_render import REPO, REPO_ROOT, SITE_URL, authors_compact, authors_html, draft_banner, head, md_to_html, \
     json_for_html, page_footer, page_hero, safe_url
 
@@ -177,6 +178,7 @@ def per_basis(result):
 
 
 BOARD_COLS = [("Entry", "Entry", ""), ("Level", "Level", ""), ("Block LFR<br>95% interval", "Block LFR, 95% interval", "num"),
+              ("Interval, drawn", "Interval, drawn", "strips"),
               ("Failures / shots", "Failures / shots", "num"),
               ("Per basis", "Per basis", "sec"), ("&epsilon;<sub>r</sub>", "\u03b5_r", "num sec"), ("Q", "Q", "num sec"),
               ("Time", "Time", "num"), ("Peak MB", "Peak MB", "num sec"), ("Authors", "Authors", "")]
@@ -194,13 +196,51 @@ def time_cell(result):
     return seconds if mult is None else f"{times(mult)}<br><span class=note>{seconds}</span>"
 
 
-def entry_row(e, result, task, rel=""):
+def drawn_interval(pooled):
+    """The (low, high) rates of an entry's 95% interval as the board states it: from 0 when it had no failure."""
+    if pooled["failures"] == 0:
+        return 0.0, pooled.get("cp_upper95") or 0.0
+    return tuple(pooled["wilson95"])
+
+
+def strip_cell(pooled, record, scale):
+    """The drawn 95% interval of one row. ``record`` is the reigning record's pooled counts, or None."""
+    if not scale:
+        return "-"
+    own, band = drawn_interval(pooled), drawn_interval(record) if record else None
+    label = f"95% interval {html.unescape(interval(pooled))}"
+    if band and record is not pooled:
+        apart = "below" if own[1] < band[0] else "above" if own[0] > band[1] else "overlaps"
+        label += f", {apart} the reigning record's"
+    return interval_strip(pooled["lfr"], own, band, scale, label)
+
+
+STRIP_KEY = (
+    ("<svg class=strip aria-hidden=true><line class=ci x1=0 y1=50% x2=100% y2=50% /><circle class=pt cx=50% cy=50% r=3.5 /></svg>",
+     "an entry's LFR and 95% interval"),
+    ("<svg class=strip aria-hidden=true><rect class=band x=0 y=0 width=100% height=100% /></svg>",
+     "the reigning record's interval"),
+)
+
+
+def strip_note(has_record):
+    """The key under a table with drawn intervals."""
+    return ("<div class='note stripnote'>" + chart_key(STRIP_KEY if has_record else STRIP_KEY[:1], "'chartkey stripkey'")
+            + more("How to read the intervals", "The drawn intervals of one table share a logarithmic scale. The LFR of an entry "
+                   "is an estimate from its own shots, and fewer shots give a wider interval. So a dot to the left of the "
+                   "band is not yet a win, least of all where its interval overlaps the band: another set of shots could "
+                   "put it on the other side. The drawing decides nothing. Only the paired test on the same shots does.")
+            + "</div>")
+
+
+def entry_row(e, result, task, rel="", record=None, scale=None):
     cl = result["claimant"]
     po = cl["pooled"]
     d = result.get("derived") or {}
     mem = "-" if not cl.get("peak_memory_bytes") else f"{cl['peak_memory_bytes'] / 2**20:,.0f}"
     return [f"<a href='{entry_href(e['submission_id'], rel)}'>{esc(e['submission_id'])}</a>",
-            chips(e, task), f"{lfr_pct(po['lfr'])}<br><span class=note>{interval(po)}</span>", f"{po['failures']:,} / <wbr>{po['shots']:,}",
+            chips(e, task), f"{lfr_pct(po['lfr'])}<br><span class=note>{interval(po)}</span>",
+            strip_cell(po, record, scale), f"{po['failures']:,} / <wbr>{po['shots']:,}",
             per_basis(result), rate(d.get("per_round_failure_rate")), q_cell(d.get("memory_quop_proxy")),
             time_cell(result), mem, authors_compact([str(a) for a in e.get("authors", [])])]
 
@@ -276,12 +316,17 @@ def regime_tables(board, task, rel=""):
             continue
         P.append(leader_line(board, task, regime, rel))
         if records or unranked:
-            rows = [[entry_row(e, r, task, rel) for e, r in group] for group in (records, unranked)]
+            held = board["entries"].get((lead or {}).get("id"))
+            record = task_result(held, task)["claimant"]["pooled"] if held and is_valid(held, task) else None
+            pools = [r["claimant"]["pooled"] for _, r in records + unranked]
+            scale = interval_scale([drawn_interval(po) for po in pools + ([record] if record else [])])
+            rows = [[entry_row(e, r, task, rel, record, scale) for e, r in group] for group in (records, unranked)]
             unclaimed = [e for e, _ in unranked if says_unclaimed(e, task)]
             divider = (UNRANKED + (UNCLAIMED if unclaimed else "")
                        + (APART if any(record_apart(board, e, task) for e in unclaimed) else ""))
             P.append(board_table(BOARD_COLS, rows[0] + ([divider] if unranked else []) + rows[1],
                                  f"{regime_label(regime).capitalize()} entries", toggle=f"more-columns-{regime_label(regime)}"))
+            P.append(strip_note(record is not None))
         else:
             P.append("<p class=note>No valid entries yet.</p>")
         P.append(progress_chart(board, task, regime))
@@ -339,9 +384,9 @@ KEY_KINDS = {"baseline": (_key_mark("<circle class='pt baseline' cx=11 cy=7 r=4.
                                    "instance-specific entry")}
 
 
-def chart_key(items):
+def chart_key(items, cls="chartkey"):
     """A chart's legend, from (mark, name) pairs."""
-    return "<ul class=chartkey>" + "".join(f"<li>{mark}{name}</li>" for mark, name in items) + "</ul>"
+    return f"<ul class={cls}>" + "".join(f"<li>{mark}{name}</li>" for mark, name in items) + "</ul>"
 
 
 def progress_chart(board, task, regime):
@@ -592,6 +637,11 @@ def home_page(board):
     if board["updated"]:
         P.append(f"<p class=note>Latest result added on <time datetime={board['updated']}>{board['updated']}</time>.</p>")
     P.append(participate_block(status))
+    terms = Terms(board)
+    P.append(primer(terms))
+    P.append("<p class=note>" + terms.link("Each task below is a code, written [[n,k,d]], at one physical error rate. A decoder "
+             "is ranked in one of two regimes, general or instance-specific, and each has its own reigning record.")
+             + " The <a href='glossary.html'>glossary</a> explains the terms.</p>")
     for track, desc in TRACKS.items():
         if not any(t["track"] == track for t in board["tasks"].values()):
             continue  # color-memory has no task before suite version 0.2
@@ -681,6 +731,7 @@ def home_page(board):
 def task_page(board, name):
     t = board["tasks"][name]
     rel = "../"
+    terms = Terms(board, rel)
     P = _shell(f"{code_name(t['code'])} at p = {t['p']}{category_label(board, name)}", f"tasks/{name}.html",
                f"{esc(CODE_TEXT.get(t['code'], ''))} {esc(TRACKS[t['track']])}", board["status"], rel,
                crumbs=[(TRACK_TITLES[t["track"]], f"{rel}index.html#{t['track']}")])
@@ -694,17 +745,19 @@ def task_page(board, name):
         P.append(f"<dt>{basis} memory</dt><dd><code>{esc(b['id'])}</code>"
                  + (f": {b['detectors']} detectors, {b['observables']} observables, {b['mechanisms']:,} mechanisms"
                     if "mechanisms" in b else "") + "</dd>")
-    P.append("".join(limit_rows(board, name) + draft_figures(board, name, card=False))
+    P.append("".join(limit_rows(board, name) + [
+        terms.link(row) if row.startswith(("<dt>Shards", "<dt>What that means")) else row
+        for row in draft_figures(board, name, card=False)])
              + f"<dt>Source</dt><dd><a href='{REPO}/suite/suite.json'>suite/suite.json</a>, "
              f"<a href='{REPO}/suite/tasks/MANIFEST.json'>MANIFEST.json</a></dd></dl>")
-    P.append("<h2>Board</h2><div class=note><p>The reigning record comes first, then any earlier records, newest first. "
-             "Other entries are sorted by LFR for convenience. Only a significant record, judged by a paired test on "
-             "shared shots, replaces the reigning record.</p>"
-             + more("What the columns mean", "Block LFR is the only ranked figure. Time is a multiple of serial "
+    P.append("<h2>Board</h2><div class=note><p>" + terms.link("The reigning record comes first, then any earlier records, "
+             "newest first. Other entries are sorted by LFR for convenience. Only a significant record, judged by a paired "
+             "test on shared shots, replaces the reigning record.") + "</p>"
+             + more("What the columns mean", terms.link("Block LFR is the only ranked figure. Time is a multiple of serial "
                     "BP+LSD-0's in the same job, with the seconds below it. &epsilon;<sub>r</sub> = "
                     "1 &minus; (1 &minus; P<sub>B</sub>)<sup>1/R</sup> is the failure rate per round, and "
                     "Q = k / &epsilon;<sub>r</sub> is compared with the 10<sup>6</sup> MegaQuOp mark; both assume "
-                    "independent rounds. Time, &epsilon;<sub>r</sub>, Q and peak memory are reported, never ranked.")
+                    "independent rounds. Time, &epsilon;<sub>r</sub>, Q and peak memory are reported, never ranked."))
              + "</div>")
     P.append(regime_tables(board, name, rel))
     P.append(time_chart(board, name))
@@ -749,11 +802,6 @@ def _check_rates(name, v):
         lines.append(f"{esc(track)}, all sampled faults together: {'passed' if p.get('passed') else 'failed'}: "
                      f"{_pct(p['correct'] / p['faults'])} ({p['correct']:,} of {p['faults']:,})")
     return "<br>".join(lines)
-
-
-def check_mark(passed):
-    """A tick or a cross. The words beside it say the same, so a screen reader skips it."""
-    return f"<span class='mk {'yes' if passed else 'no'}' aria-hidden=true>{'&#10003;' if passed else '&#10007;'}</span>"
 
 
 def checklist(checks):
@@ -866,6 +914,7 @@ def entry_page(board, sid):
     if checks:
         P.append("<h2>Validity checks</h2>" + checklist(checks.get("checks", {})))
     P.append("<h2>Results</h2>")
+    terms = Terms(board, rel)
     task_runs = env.get("task_runs") or {}
     for task in sorted(set(task_runs) - set(env.get("tasks") or {})):
         # A fresh-seed-pair run that decoded nothing on the task (its validity checks failed, say).
@@ -881,6 +930,7 @@ def entry_page(board, sid):
             P.append(f"<p>DNF: {esc(cl.get('error') or 'no result')}</p>"
                      "<dl class=facts>" + "".join(runner_facts(r)) + "</dl>")
             continue
+        P.append(claim_flow(env, task, terms))
         P.append(result_facts(env, task, r, shared_record(board, env, task), record_apart(board, e, task), rel))
     P.append(held_out_section(env.get("held_out")))
     P.append(reported_section(env.get("reported")))
@@ -1097,7 +1147,8 @@ def rules_page(board):
     P = _shell("Rules", "rules.html", f"How entries are evaluated and ranked. <a href='{REPO}/RULES.md'>RULES.md</a> "
                "and the evaluator in <code>evaluator/</code> are binding.", board["status"], "")
     P.append("<main class=wrap id=main tabindex=-1>")
-    P.append("<h2>Valid</h2><p>The decoder gets at least 98% of single faults right in each of two "
+    terms = Terms(board)
+    P.append("<h2>Valid</h2><p>" + terms.link("The decoder gets at least 98% of single faults right in each of two "
              "groups (faults that flip no observable, and faults that flip one), in both bases. From suite version 0.2, the "
              "groups sampled from the declared tasks need 98% together and 90% each. It returns correctly "
              "shaped output, including on an empty syndrome, and passes the smoke check. It is deterministic and "
@@ -1105,30 +1156,39 @@ def rules_page(board):
              "the all-zeros decoder's on the same shots. A <code>general</code> entry is tested on the "
              "single faults of [[25,1,5]] and of each qLDPC task it declares, and an <code>instance_specific</code> one "
              "on those of its declared tasks alone. A <code>general</code> entry also passes public smoke checks on "
-             "codes in no ranked task.</p>")
-    P.append("<h2>Ranked</h2><p>Block logical failure rate: the fraction of shots in which any logical observable "
+             "codes in no ranked task.") + "</p>")
+    P.append("<h2>Ranked</h2><p>" + terms.link("Block logical failure rate: the fraction of shots in which any logical observable "
              "is predicted wrongly, pooled over the X and Z memory bases, on the full declared shot set. "
-             "<code>general</code> and <code>instance_specific</code> entries are ranked separately.</p>")
-    P.append("<h2>Significant record</h2><p>An entry is tested only on the tasks it claims a record on. On fresh shots (seed A), a one-sided paired exact test against the "
-             "reigning record on the same shots rejects under Holm&ndash;Bonferroni at family-wise &alpha; = 0.01 "
-             "over the four ranked tasks. The relative LFR reduction is at least 5% on seed A and on seeds A and B "
-             "pooled, and the result replicates on seed B at one-sided &alpha; = 0.05. Each author has at most three "
-             "attempts per task and task version. A <code>general</code> record also replaces the "
-             "<code>instance_specific</code> leader if it passes the same rule against that leader on the same "
-             "shots. From suite version 0.2, a record must also hold up in each memory basis: on seeds A and B "
-             "pooled, it may fail at most 5% more often than the leader in either. From the same version, a claim stops "
-             "early if the entry fails on seed A over 10% more often than the record is known to. An author's first three "
-             "stopped claims per task and task version use no attempt, and each later one uses one.</p>")
-    P.append("<h2>Time categories, from suite version 0.2</h2><p>A task then has two records: the most accurate decoder "
-             "within 10 times serial BP+LSD-0's time, as today, and the most accurate one within that time itself. An "
+             "<code>general</code> and <code>instance_specific</code> entries are ranked separately.") + "</p>")
+    margin = margin_in_force(board["suite"]["version"])
+    over = family_text(board["tasks"])
+    stop = early_stop.MARGIN[0] / early_stop.MARGIN[1] - 1
+    P.append("<h2 id=significant-record>Significant record</h2><p>" + terms.link("An entry that claims a record on a task is "
+             "tested against the reigning record, on the same fresh shots. It must pass every step:") + "</p>"
+             + rule_flow(rule_steps(over, margin=margin), terms, "Significant record")
+             + "<ul class=points>"
+             + ("" if margin is not None else
+                f"<li><b>From suite version 0.2,</b> one more step: on seeds A and B pooled, the entry may fail at most {BASIS_MARGIN:.0%} more "
+                "often than the reigning record in either memory basis.</li>")
+             + f"<li><b>The test:</b> one-sided, exact and paired. The error level of {FAMILY_ALPHA:g} is family-wise over {over}.</li>"
+             "<li><b>Only claimed tasks</b> are tested. Each author has at most three attempts per "
+             f"{'task and task version' if margin is None else 'task, time category and task version'}.</li>"
+             "<li><b>A <code>general</code> record</b> also replaces the <code>instance_specific</code> leader if it passes "
+             "the same rule against that leader on the same shots.</li>"
+             f"<li><b>{'From suite version 0.2,' if margin is None else 'Early stop:'}</b> a claim ends early if the entry fails on seed A over {stop:.0%} more often "
+             f"than the record is known to. An author's first {early_stop.FREE_STOPS} stopped claims per "
+             "task and task version use no attempt, and each later one uses one.</li></ul>")
+    P.append(f"<h2 id=time-categories>Time categories{', from suite version 0.2' if margin is None else ''}</h2><p>A task "
+             f"{'can then' if margin is None else 'can'} have two records: the most accurate decoder "
+             f"within 10 times serial BP+LSD-0's time{', as today' if margin is None else ''}, and the most accurate one within that time itself. An "
              "entry claims each by name, and each has its own shots, attempts and test family. In the 1x category, the "
              f"time counted is the total over all shards, and it may be at most {categories.CATEGORIES['1x']['mean_limit']:g} "
              "times serial BP+LSD-0's in the same jobs.</p>")
-    P.append("<h2>Reported, never ranked</h2><p>Wall-clock, also as a multiple of serial BP+LSD-0's in "
+    P.append("<h2>Reported, never ranked</h2><p>" + terms.link("Wall-clock, also as a multiple of serial BP+LSD-0's in "
              "the same job, and peak memory, both measured by the evaluator; the "
              "compile and decode split, self-reported; from suite version 0.2, the time per shot when shots are decoded "
              "one at a time (median, 95th and 99th percentiles, maximum), self-reported; the per-round failure rate "
-             "and the memory quop proxy.</p>")
+             "and the memory quop proxy.") + "</p>")
     P.append(_close())
     return "\n".join(P)
 
@@ -1298,15 +1358,29 @@ def faq_page(board):
                description="How the Decoder Challenge evaluates, ranks and records quantum error-correction decoders.")
     P.append("<main class=wrap id=main tabindex=-1>")
     P.append("<p class=note>Topics: " + " &middot; ".join(
-        f"<a href='#{topic}'>{title}</a>" for topic, title in FAQ_TOPICS.items()) + "</p>")
+        f"<a href='#{topic}'>{title}</a>" for topic, title in FAQ_TOPICS.items())
+        + ". The <a href='glossary.html'>glossary</a> defines each term in a sentence.</p>")
+    terms = Terms(board)
     for topic, title in FAQ_TOPICS.items():
         P.append(f"<h2 id={topic}>{title}</h2>")
         for q, a in FAQ:
             if FAQ_PLACES[q][0] == topic:
                 # The id is inside the <details>: a browser opens a closed one to reach a link's target inside it.
-                P.append(f"<details class=faq><summary><h3>{esc(q)}</h3></summary><div id={FAQ_PLACES[q][1]}><p>{a}</p>"
+                P.append(f"<details class=faq><summary><h3>{esc(q)}</h3></summary><div id={FAQ_PLACES[q][1]}><p>{terms.link(a)}</p>"
                          f"<p class=note><a href='#{FAQ_PLACES[q][1]}'>Link to this answer</a></p></div></details>")
     P.append(_close())
+    return "\n".join(P)
+
+
+def glossary_page(board):
+    P = _shell("Glossary", "glossary.html", "What the terms on this board mean, in a sentence or two each. "
+               f"<a href='{REPO}/RULES.md'>RULES.md</a> is binding.", board["status"], "",
+               description="The terms of the Decoder Challenge: block LFR, shards, regimes, the paired test and more.")
+    P.append("<main class=wrap id=main tabindex=-1><dl class=glossary>")
+    for key, name, tip, text in glossary(board):
+        shown = "&epsilon;<sub>r</sub>" if key == "epsilon-r" else esc(name)
+        P.append(f"<div id={key}><dt>{shown}</dt><dd>{esc(tip)} {text}</dd></div>")
+    P.append("</dl>" + _close())
     return "\n".join(P)
 
 
