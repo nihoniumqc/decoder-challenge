@@ -66,6 +66,7 @@ import color_code  # noqa: E402
 import held_out  # noqa: E402
 import reported  # noqa: E402
 import transversal_cnot  # noqa: E402
+import xzzx  # noqa: E402
 P_REF = 0.001  # the rate the board commits its circuits at
 NOISE = {"X_ERROR", "Z_ERROR", "DEPOLARIZE1", "DEPOLARIZE2"}
 MEASURES = {"M", "MX", "MY", "MR", "MRX", "MRY", "MPP"}
@@ -303,6 +304,8 @@ GENERATORS.update({f"transversal_cnot:surface_{basis.lower()}": (
     basis, functools.partial(transversal_cnot.surface, basis, P_REF)) for basis in "XZ"})
 GENERATORS.update({f"chamon:memory_{basis.lower()}": (
     basis, functools.partial(chamon.memory, basis, P_REF)) for basis in "XZ"})
+GENERATORS.update({f"xzzx:memory_{basis.lower()}": (
+    basis, functools.partial(xzzx.memory, basis, P_REF)) for basis in "XZ"})
 
 
 def source_circuit(task, board, commit):
