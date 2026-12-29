@@ -46,13 +46,8 @@
  "timing": {
   "repeats": 5,
   "target_seconds": 600,
-  "rates": {"102-8-6": [0.0035], "130-14-6": [0.003], "90-4-9": [0.004], "104-30-8": [0.003]},
-  "decoders": {
-   "102-8-6": ["relay_n1_g035_bb", "relay_n30_g010_bb"],
-   "130-14-6": ["relay_n1_g035_bb", "relay_n30_g010_bb"],
-   "90-4-9": ["relay_n1_g035_bb", "relay_n30_g010_bb"],
-   "104-30-8": ["relay_n1_g035_bb"]
-  }
+  "rates": {"90-4-9": [0.0045]},
+  "decoders": {"90-4-9": ["relay_n1_g035_sf", "relay_n10_g010_bb", "relay_n30_g010_sf"]}
  },
  "codes": {
   "102-8-6": {"redundancy": {"X": 0, "Z": 0}},
