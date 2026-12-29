@@ -1,6 +1,6 @@
 # Provenance: copied from unitaryfoundation/synthesis-challenge
 #   path: site/site_render.py
-#   commit: f80f39f50670e658179f6884896e9714d8677693
+#   commit: f1db4f9bdf684a7c9e82f06eed2b4baf9b363f89
 #   adapted: decoder site constants, the submit link, and attempt-ledger FAQ and glossary links in the navigation;
 #     md_to_html tokenises inline Markdown before escaping each piece, links only to absolute http(s) URLs
 #     through safe_url, keeps image syntax literal, caps headings at h5, and drops a leading byte-order mark and

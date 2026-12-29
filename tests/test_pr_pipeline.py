@@ -1,6 +1,6 @@
 # Provenance: copied from unitaryfoundation/synthesis-challenge
 #   path: tests/test_pr_pipeline.py
-#   commit: f80f39f50670e658179f6884896e9714d8677693
+#   commit: f1db4f9bdf684a7c9e82f06eed2b4baf9b363f89
 #   adapted: decoder-challenge's trusted files and owners; the verify_changed cases dropped (the evaluator runs elsewhere);
 #     upstream's merge-queue, verifier-timeout, compatibility-sweep and calibrate-caps cases not ported (none of those exist here)
 """Tests for the trusted-checkout pipeline: validator integrity, the check runner and the workflows."""

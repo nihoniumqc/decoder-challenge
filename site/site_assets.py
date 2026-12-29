@@ -1,6 +1,6 @@
 # Provenance: copied from unitaryfoundation/synthesis-challenge
 #   path: site/site_assets.py
-#   commit: f80f39f50670e658179f6884896e9714d8677693
+#   commit: f1db4f9bdf684a7c9e82f06eed2b4baf9b363f89
 #   adapted: the shared look without the rules this board has no markup for (issue #309); BOARD_CSS (the synthesis board's styles) plus stats, regime, leader, per-basis, level, scroll-wrapper, narrow-screen, chart, chart-key, current-page, notes, skip-link and challenges styles for the decoder board;
 #     upstream's badge, tag-filter and fieldnote styles not ported (this board has none of those)
 """Static assets of the site: the palette, the inline SVG marks and icons, and the shared CSS."""

@@ -2215,3 +2215,15 @@ def test_a_term_is_linked_once_and_never_inside_a_tag_a_link_or_code():
         "<a href='#shot' title='shot'>shot</a> <code>shot</code> a <a class=term href='../glossary.html#shot'>"
         "<abbr title='it&#x27;s one'>shot</abbr></a>, a shot, <a class=term href='../glossary.html#lfr'>"
         "<abbr title='a rate'>LFR</abbr></a> &lt;b&gt; DNF")
+
+
+def test_resolve_ref_matches_multi_word_surnames():
+    import site_refs
+    refs = [
+        {"key": "vdb2023", "author": "van den Berg, Ewout and Temme, Kristan"},
+        {"key": "vdb2024", "author": "Ewout van den Berg and Kristan Temme"},
+    ]
+    assert site_refs.resolve_ref("van den Berg, Temme", refs) == "vdb2023"
+    assert site_refs.resolve_ref("van den Berg", [refs[1]]) == "vdb2024"
+    assert site_refs.resolve_ref("van", refs) is None
+    assert site_refs.resolve_ref("van den Berg, Other", refs) is None
