@@ -244,8 +244,11 @@ def _tests_scope(tmp_path, files, event="pull_request", merge=True):
 
 @pytest.mark.parametrize("files, run", [
     (["submissions/x/decoder.py", "submissions/x/submission.json"], "false"),
+    (["board/results/x.json"], "false"),
+    (["docs/submissions/x.md"], "false"),
+    (["submissions/x/decoder.py", "board/results/x.json"], "false"),
     (["submissions/x/decoder.py", "suite.json"], "true"),
-    (["submissions.py"], "true"), (["docs/submissions/x.md"], "true"), (["board/results/x.json"], "true"), ([], "true")])
+    (["submissions.py"], "true"), (["README.md"], "true"), (["RULES.md"], "true"), ([], "true")])
 def test_only_a_pull_request_that_changes_nothing_but_submissions_skips_the_tests(tmp_path, files, run):
     assert _tests_scope(tmp_path, files) == f"run={run}"
 
