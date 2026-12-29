@@ -2,7 +2,7 @@
 
     python scouting/stability/pilot.py lint --board CLONE        # emlint, with the suite's settings
     python scouting/stability/pilot.py run --board CLONE         # decode; finished chunks are kept, so it can restart
-    python scouting/stability/pilot.py show                      # the tables, from results/
+    python scouting/stability/pilot.py show                      # the tables, from results.jsonl
     python scouting/stability/pilot.py sources --board CLONE     # which noise the failures come from
 
 PAIRS sets a stability experiment beside a memory experiment of the suite's noise, rate and round structure, chosen
@@ -32,7 +32,7 @@ import baselines  # noqa: E402
 import build  # noqa: E402
 import stability  # noqa: E402
 
-RESULTS = pathlib.Path(__file__).parent / "results"
+RESULTS = pathlib.Path(__file__).parent / "results.jsonl"  # one line per finished chunk
 P, CHUNK = 0.003, 500
 REFERENCE = "bplsd"
 DECODERS = {"bplsd": "serial BP+LSD-0", "pymatching": "PyMatching", "beliefmatching": "BeliefMatching",
@@ -56,6 +56,10 @@ def seed(name, basis, chunk):
     return 281_000_000 + 100_000 * list(EXPERIMENTS).index(name) + 1_000 * "XZ".index(basis) + chunk
 
 
+def finished():
+    return [json.loads(line) for line in RESULTS.read_text().splitlines()] if RESULTS.exists() else []
+
+
 def lint(board):
     for name, (what, _) in EXPERIMENTS.items():
         for basis in "XZ":
@@ -75,15 +79,14 @@ def lint(board):
 
 
 def run(board):
-    RESULTS.mkdir(exist_ok=True)
+    done = {(c["experiment"], c["basis"], c["chunk"]) for c in finished()}
     for name, (_, shots) in EXPERIMENTS.items():
         for basis in "XZ":
             c = build.rescale(circuit(name, basis, board), P)
             dem = c.detector_error_model(decompose_errors=True)
             compiled = None
             for chunk in range(shots // CHUNK):
-                path = RESULTS / f"{name}-{basis.lower()}-{chunk:02d}.json"
-                if path.exists():
+                if (name, basis, chunk) in done:
                     continue
                 compiled = compiled or {k: getattr(baselines, k).compile_decoder_for_dem(dem=dem) for k in DECODERS}
                 dets, obs = c.compile_detector_sampler(seed=seed(name, basis, chunk)).sample(
@@ -96,10 +99,9 @@ def run(board):
                     spent = time.process_time() - start
                     failed = np.flatnonzero((guess != obs).any(axis=1))
                     out["decoders"][k] = {"cpu_seconds": round(spent, 4), "failed_shots": failed.tolist()}
-                part = path.with_suffix(".part")
-                part.write_text(json.dumps(out) + "\n")
-                part.rename(path)
-                print(path.name, {k: len(v["failed_shots"]) for k, v in out["decoders"].items()}, flush=True)
+                with RESULTS.open("a") as f:
+                    f.write(json.dumps(out) + "\n")
+                print(name, basis, chunk, {k: len(v["failed_shots"]) for k, v in out["decoders"].items()}, flush=True)
 
 
 def wilson(k, n, z=1.959964):
@@ -110,7 +112,7 @@ def wilson(k, n, z=1.959964):
 
 def load(name):
     """{decoder: (failure mask over all shots, CPU seconds per shot)}, both bases pooled."""
-    chunks = [json.loads(p.read_text()) for p in sorted(RESULTS.glob(f"{name}-*.json"))]
+    chunks = [c for c in finished() if c["experiment"] == name]
     want = 2 * EXPERIMENTS[name][1]
     if sum(c["shots"] for c in chunks) != want:
         raise SystemExit(f"{name}: {sum(c['shots'] for c in chunks)} of {want} shots are done")
