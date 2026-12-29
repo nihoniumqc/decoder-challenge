@@ -21,6 +21,7 @@ sys.path.insert(0, str(ROOT / "site"))
 import build  # noqa: E402
 import site_assets  # noqa: E402
 import site_data  # noqa: E402
+import site_explain  # noqa: E402
 import site_exports  # noqa: E402
 import site_limits  # noqa: E402
 import site_pages  # noqa: E402
@@ -121,7 +122,7 @@ def read(tmp_path, rel):
     return (tmp_path / "out" / rel).read_text()
 
 
-EXPORTS = ("index.html", "rules.html", "faq.html", "references.html", "attempts.html", "significant-records.html",
+EXPORTS = ("index.html", "rules.html", "faq.html", "glossary.html", "references.html", "attempts.html", "significant-records.html",
            "404.html",
            "style.css", "favicon.svg", "leaderboard.json", "leaderboard.csv", "stats.json", "feed.xml",
            "sitemap.xml", "robots.txt", "llms.txt", ".nojekyll")
@@ -1725,7 +1726,7 @@ def test_a_crowded_time_chart_names_only_the_dots_no_other_beats():
     assert ">e0</text>" in svg and ">best</text>" in svg and ">e5</text>" not in svg
 
 
-PAGES = ("index.html", "rules.html", "faq.html", "references.html", "attempts.html", "significant-records.html",
+PAGES = ("index.html", "rules.html", "faq.html", "glossary.html", "references.html", "attempts.html", "significant-records.html",
          "404.html", f"tasks/{SURF}.html", "entries/e1.html")
 
 
@@ -2036,7 +2037,7 @@ def test_every_page_but_the_board_has_breadcrumbs_and_a_lower_hero(tmp_path):
     assert crumbs(read(tmp_path, f"tasks/{QL}.html"))[2][1].startswith("[[72,12,6]] at p = ")
     assert "<section class=track id=qldpc-memory>" in index
     assert crumbs(read(tmp_path, "entries/e1.html")) == [("../index.html", "Board"), ("", "e1")]
-    for page in ("rules.html", "faq.html", "references.html", "attempts.html", "significant-records.html"):
+    for page in ("rules.html", "faq.html", "glossary.html", "references.html", "attempts.html", "significant-records.html"):
         text = read(tmp_path, page)
         assert crumbs(text)[0] == ("index.html", "Board") and len(crumbs(text)) == 2, page
         assert '<header class="hero compact">' in text, page
@@ -2063,7 +2064,7 @@ def test_the_secondary_columns_are_hidden_until_the_checkbox_above_the_table_is_
     build.build(tmp_path / "out", root=root)
     page = read(tmp_path, f"tasks/{QL}.html")
     assert [lab for _, lab, c in site_pages.BOARD_COLS if "sec" not in c.split()] == [
-        "Entry", "Level", "Block LFR, 95% interval", "Failures / shots", "Time", "Authors"]
+        "Entry", "Level", "Block LFR, 95% interval", "Interval, drawn", "Failures / shots", "Time", "Authors"]
     # The checkbox, its label and the table are neighbours, which is what the style rule needs.
     boxes = re.findall(r"<input type=checkbox class=coltoggle id=([\w-]+)><label for=([\w-]+)>Show more columns "
                        r"<span class=note>\((.*?)\)</span></label><div class=boardwrap", page)
@@ -2073,3 +2074,144 @@ def test_the_secondary_columns_are_hidden_until_the_checkbox_above_the_table_is_
     row = page[page.index("<td data-label='Entry'>"):].split("</tr>")[0]
     assert re.findall(r"<td data-label='([^']+)' class=(?:'num sec'|sec)>", row) == ["Per basis", "\u03b5_r", "Q", "Peak MB"]
     assert "<script" not in page
+
+
+def test_the_home_page_shows_how_a_decoder_is_scored_above_the_tasks(tmp_path):
+    build.build(tmp_path / "out", root=tree(tmp_path))
+    index = read(tmp_path, "index.html")
+    section = re.search(r"<section class=primer>.*?</section>", index, re.S)[0]
+    assert index.index("<section class=primer>") < index.index("<section class=track")
+    assert re.findall(r"<div><b>([^<]+)</b><p>[^<]", section) == [
+        "Noisy circuit", "Detection events", "Decoder", "Predicted flips", "Compare with truth", "Pass or fail", "Block LFR"]
+    assert section.count("<svg class=icon viewBox='0 0 64 40' aria-hidden=true>") == 7
+    for svg in re.findall(r"<svg.*?</svg>", section, re.S):
+        ET.fromstring(re.sub(r"=([^'\"\s>]+)", r"='\1'", svg))  # well formed once its attributes are quoted
+
+
+def strips(page):
+    return re.findall(r'<svg class=strip role=img aria-label="([^"]+)">(.*?)</svg>', page)
+
+
+def test_each_row_draws_its_interval_over_the_reigning_records(tmp_path):
+    root = tree(tmp_path)
+    add_entry(root, "held", {QL: task_result(QL, pooled(40))}, record=(QL,))
+    leaders = json.loads((root / "board" / "leaders.json").read_text())
+    leaders["leaders"][f"{QL}|general"] = {"id": "held", "submission": "submissions/held", "decoder": "m:d"}
+    (root / "board" / "leaders.json").write_text(json.dumps(leaders))
+    add_entry(root, "near", {QL: task_result(QL, pooled(42))})
+    add_entry(root, "far", {QL: task_result(QL, pooled(200))})
+    add_entry(root, "none", {QL: task_result(QL, pooled(0, cp=0.0015))})
+    build.build(tmp_path / "out", root=root)
+    drawn = strips(read(tmp_path, f"tasks/{QL}.html"))
+    assert len(drawn) == 4
+    bands = {re.search(r"<rect class=band [^>]*>", svg)[0] for _, svg in drawn}
+    assert len(bands) == 1  # the same band behind every row
+    labels = [html.unescape(label) for label, _ in drawn]
+    assert sum("overlaps the reigning record's" in x for x in labels) == 1
+    assert sum("above the reigning record's" in x for x in labels) == 1
+    assert sum("below the reigning record's" in x for x in labels) == 1
+    zero = next(svg for label, svg in drawn if "below" in label)
+    assert "<line class=ci x1=0.0%" in zero and "<circle class=pt cx=0.0%" in zero
+
+
+def test_the_interval_note_mentions_a_band_only_where_one_is_drawn():
+    assert "left of the band" in site_pages.strip_note(True) and "the reigning record's interval</" in site_pages.strip_note(True)
+    assert "the band" not in site_pages.strip_note(False) and "class=band" not in site_pages.strip_note(False)
+
+
+def test_an_interval_strip_needs_a_rate_and_clips_to_its_axis():
+    charts = site_pages.interval_scale
+    assert charts([]) is None and charts([(0.0, 0.0)]) is None
+    lo, hi = charts([(0.001, 0.01)])
+    assert lo < -3 and hi > -2
+    svg = site_pages.interval_strip(0.5, (0.0, 1.0), None, (lo, hi), "a <b>")
+    assert "x1=0.0%" in svg and "x2=100.0%" in svg and "band" not in svg and "a &lt;b&gt;" in svg
+
+
+def test_the_rules_the_site_draws_are_the_evaluators():
+    import evaluate
+    import stats
+    assert site_limits.FAMILY_ALPHA == evaluate.FAMILY_ALPHA and site_limits.ALPHA_B == evaluate.REPLICATION_ALPHA
+    assert site_limits.EFFECT_BAR == evaluate.BAR and site_limits.BASIS_MARGIN == stats.BASIS_MARGIN
+    for version in ("0.1.0", "0.2.0", "0.3.1", "1.0.0"):
+        assert site_explain.margin_in_force(version) == stats.basis_margin(version), version
+
+
+@pytest.mark.parametrize("version, steps", [("0.1.0", 3), ("0.2.0", 4)])
+def test_the_rules_page_draws_the_conditions_of_the_version_in_force(tmp_path, version, steps):
+    root = tree(tmp_path)
+    p = root / "suite" / "suite.json"
+    suite = json.loads(p.read_text())
+    suite["version"] = version
+    p.write_text(json.dumps(suite))
+    build.build(tmp_path / "out", root=root)
+    page = read(tmp_path, "rules.html")
+    flow = re.search(r"<ol class='flow rule' role=list>.*?</ol>", page, re.S)[0]
+    assert flow.count("<span class=n ") == steps and ("Holds in each basis" in flow) == (steps == 4)
+    assert "&alpha; = 0.01" in flow and "&alpha; = 0.05" in flow and "by 5% or more" in flow
+    assert ("<b>From suite version 0.2,</b> one more step" in page) == (steps == 3)
+    assert ("id=time-category" in read(tmp_path, "glossary.html")) == (steps == 4)
+
+
+BOTH = {"margin": 0.05, "met": True, "bases": {"X": {"reduction": 0.1, "holds": True}, "Z": {"reduction": 0.2, "holds": True}}}
+SEED_A = {"claimed": True, "wins": 90, "losses": 20, "p": 1e-9, "reduction": 0.12, "holm_rejects": True}
+
+
+@pytest.mark.parametrize("row, verdict, marks", [
+    (SEED_A, {"significant_record": True, "p_seed_b": 0.01, "reduction_pooled": 0.11}, "yes yes yes"),
+    (SEED_A, {"significant_record": True, "p_seed_b": 0.01, "reduction_pooled": 0.11, "per_basis": BOTH}, "yes yes yes yes"),
+    (SEED_A, {"p_seed_b": 0.01, "reduction_pooled": 0.11, "per_basis": {**BOTH, "met": False}}, "yes yes yes no"),
+    (SEED_A, {"p_seed_b": 0.2, "reduction_pooled": 0.04}, "yes no no"),
+    ({**SEED_A, "holm_rejects": False, "p": 0.2}, {}, "no none none"),
+    ({**SEED_A, "reduction": 0.03}, {}, "yes no none"),
+    ({"claimed": True, "p": 1.0, "holm_rejects": False, "claimant_dnf": True}, {}, "none none none"),
+])
+def test_a_claims_steps_are_marked_from_its_envelope(tmp_path, row, verdict, marks):
+    root = tree(tmp_path)
+    v = {"significant_record": False, "reason": "because <so>", **verdict}
+    add_entry(root, "e1", {QL: task_result(QL, pooled(12))}, extra_env={
+        "stage_a": {QL: row}, "verdicts": {QL: v}, "family": [QL, SURF], "family_alpha": 0.01, "bar": 0.05})
+    build.build(tmp_path / "out", root=root)
+    flow = re.search(r"<ol class='flow rule' role=list>.*?</ol>", read(tmp_path, "entries/e1.html"), re.S)[0]
+    outcomes = re.findall(r"<p class=outcome><span class='mk (\w+)' aria-hidden=true>[^<]+</span> <b>([^<]+)</b>", flow)
+    assert " ".join(m for m, _ in outcomes) == marks
+    assert all(word == {"yes": "passed", "no": "failed", "none": "not judged"}[m] for m, word in outcomes)
+    assert ("<b>Significant record</b>" in flow) == v["significant_record"]
+    assert "over 2 ranked tasks" in flow
+    # The reason is in the diagram only when no step shows it.
+    assert ("because &lt;so&gt;" in flow) == (not v["significant_record"] and "no" not in marks.split())
+
+
+def test_an_entry_that_claimed_nothing_gets_no_steps(tmp_path):
+    root = tree(tmp_path)
+    add_entry(root, "e1", {QL: task_result(QL, pooled(12))}, extra_env={"stage_a": {QL: {"claimed": False, "p": 1.0}}})
+    build.build(tmp_path / "out", root=root)
+    assert "class='flow rule'" not in read(tmp_path, "entries/e1.html")
+
+
+def test_the_glossary_defines_each_term_and_pages_link_its_first_use(tmp_path):
+    root = tree(tmp_path)
+    add_entry(root, "e1", {QL: task_result(QL, pooled(12))})
+    build.build(tmp_path / "out", root=root)
+    ids = re.findall(r"<div id=([\w-]+)><dt>", read(tmp_path, "glossary.html"))
+    assert len(ids) == len(set(ids)) and {"code", "lfr", "shot", "basis", "shard", "regime", "paired-test", "holm", "mde",
+                                          "epsilon-r", "q", "dnf"} <= set(ids)
+    faq = read(tmp_path, "faq.html")
+    for key, place in re.findall(r"href='(faq|rules)\.html#([\w-]+)'", read(tmp_path, "glossary.html")):
+        assert f"id={place}>" in read(tmp_path, f"{key}.html"), place
+    used = 0
+    for page in ("index.html", "rules.html", "faq.html", f"tasks/{QL}.html", "entries/e1.html"):
+        linked = re.findall(r"<a class=term href='(?:\.\./)?glossary\.html#([\w-]+)'><abbr title='[^']+'>", read(tmp_path, page))
+        assert len(linked) == len(set(linked)) and set(linked) <= set(ids), page
+        used += len(linked)
+    assert used > 15 and "#paired-test'" in faq
+
+
+def test_a_term_is_linked_once_and_never_inside_a_tag_a_link_or_code():
+    terms = site_explain.Terms.__new__(site_explain.Terms)
+    terms.rel, terms.seen, terms.tips = "../", set(), {"shot": "it's one", "lfr": "a rate"}
+    out = terms.link("<a href='#shot' title='shot'>shot</a> <code>shot</code> a shot, a shot, LFR &lt;b&gt; DNF")
+    assert out == (
+        "<a href='#shot' title='shot'>shot</a> <code>shot</code> a <a class=term href='../glossary.html#shot'>"
+        "<abbr title='it&#x27;s one'>shot</abbr></a>, a shot, <a class=term href='../glossary.html#lfr'>"
+        "<abbr title='a rate'>LFR</abbr></a> &lt;b&gt; DNF")

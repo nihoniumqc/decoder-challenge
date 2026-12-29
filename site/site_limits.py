@@ -17,6 +17,7 @@ FAMILY_ALPHA = 0.01
 ALPHA_A = FAMILY_ALPHA / 4
 ALPHA_B = 0.05
 EFFECT_BAR = 0.05
+BASIS_MARGIN = 0.05  # from suite version 0.2: at most this much worse than the record in either basis (evaluator/stats.py)
 POWER = 0.8
 DISCORDANCE = (0.3, 1.0)
 # Up to this many expected leader failures the exact test is used. There the 5% bar adds nothing: the

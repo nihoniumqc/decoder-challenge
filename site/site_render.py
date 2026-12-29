@@ -1,7 +1,7 @@
 # Provenance: copied from unitaryfoundation/synthesis-challenge
 #   path: site/site_render.py
 #   commit: f80f39f50670e658179f6884896e9714d8677693
-#   adapted: decoder site constants, the submit link, and attempt-ledger and FAQ links in the navigation;
+#   adapted: decoder site constants, the submit link, and attempt-ledger FAQ and glossary links in the navigation;
 #     md_to_html tokenises inline Markdown before escaping each piece, links only to absolute http(s) URLs
 #     through safe_url, keeps image syntax literal, caps headings at h5, and drops a leading byte-order mark and
 #     control and bidirectional characters; upstream's
@@ -329,7 +329,7 @@ def draft_banner(status):
 
 NAV = (("index.html", "Board"), ("significant-records.html", "Significant records"),
        ("attempts.html", "Attempt ledger"), ("rules.html", "Rules"), ("faq.html", "FAQ"),
-       ("references.html", "References"))
+       ("glossary.html", "Glossary"), ("references.html", "References"))
 
 
 def breadcrumbs(crumbs):
