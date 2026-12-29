@@ -10,6 +10,7 @@ import pytest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "freeze"))
+sys.path.insert(0, str(ROOT / "evaluator"))
 import common  # noqa: E402
 import scout  # noqa: E402
 
@@ -226,8 +227,11 @@ def test_the_v03_configs_time_every_candidate_five_times(ranked, name, tasks):
 
 def test_the_v03_tasks_that_are_reported_today_are_built_the_same_way(ranked):
     """Their noise, generators and lint settings are suite/reported.json's, so what is timed is what was scouted."""
-    import build
+    import importlib.util
     import reported
+    spec = importlib.util.spec_from_file_location("suite_build", ROOT / "suite" / "build.py")  # not site/build.py
+    build = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(build)
     load_v03("scout_v03")
     entries = {e["name"]: e for e in json.loads((ROOT / "suite" / "reported.json").read_text())["tasks"]}
     shared = set(V03) & set(entries)
