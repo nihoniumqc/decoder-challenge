@@ -2114,6 +2114,11 @@ def test_each_row_draws_its_interval_over_the_reigning_records(tmp_path):
     assert "<line class=ci x1=0.0%" in zero and "<circle class=pt cx=0.0%" in zero
 
 
+def test_the_interval_note_mentions_a_band_only_where_one_is_drawn():
+    assert "left of the band" in site_pages.strip_note(True) and "the reigning record's interval</" in site_pages.strip_note(True)
+    assert "the band" not in site_pages.strip_note(False) and "class=band" not in site_pages.strip_note(False)
+
+
 def test_an_interval_strip_needs_a_rate_and_clips_to_its_axis():
     charts = site_pages.interval_scale
     assert charts([]) is None and charts([(0.0, 0.0)]) is None

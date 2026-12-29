@@ -388,7 +388,7 @@ def page_footer(rel=""):
         f'<a href="{REPO_ROOT}">{GH_ICON}GitHub</a>'
         f'<a href="{REPO}/SUBMIT.md">Submit</a>'
         f'<a href="{rel}rules.html">Rules</a>'
-        f'<a href="{rel}faq.html">FAQ</a><a href="{rel}glossary.html">Glossary</a>'
+        f'<a href="{rel}faq.html">FAQ</a>'
         f'<a href="{rel}leaderboard.json">leaderboard.json</a>'
         f'<a href="{rel}leaderboard.csv">leaderboard.csv</a>'
         f'<a href="{rel}references.html">References</a>'

@@ -227,9 +227,11 @@ def strip_note(has_record):
     """The key under a table with drawn intervals."""
     return ("<div class='note stripnote'>" + chart_key(STRIP_KEY if has_record else STRIP_KEY[:1], "'chartkey stripkey'")
             + more("How to read the intervals", "The drawn intervals of one table share a logarithmic scale. The LFR of an entry "
-                   "is an estimate from its own shots, and fewer shots give a wider interval. So a dot to the left of the "
-                   "band is not yet a win, least of all where its interval overlaps the band: another set of shots could "
-                   "put it on the other side. The drawing decides nothing. Only the paired test on the same shots does.")
+                   "is an estimate from its own shots, and fewer shots give a wider interval. "
+                   + ("So a dot to the left of the band is not yet a win, least of all where its interval overlaps the "
+                      "band: another set of shots could put it on the other side. " if has_record else
+                      "The reigning record's interval is drawn behind the rows once it has a valid official result here. ")
+                   + "The drawing decides nothing. Only the paired test on the same shots does.")
             + "</div>")
 
 
