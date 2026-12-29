@@ -5,8 +5,8 @@
 #     initial reigning record and steps only at non-draft significant records, every entry is a dot, and each pinned
 #     baseline's LFR is a dashed reference line with labels kept apart; a zero LFR sits on the axis floor; round-rate ticks
 #     with a finer fallback and the range's ends labelled when they still give fewer than two; the chart of LFR
-#     against decoding time is this board's own
-"""Two small inline SVG charts: a task's reigning record after each result, and LFR against decoding time.
+#     against decoding time and the interval strips are this board's own
+"""Small inline SVG charts: a task's reigning record after each result, LFR against decoding time, and a table row's interval.
 
 The record chart's line starts at the initial reigning record and steps only at a significant
 record that is not a draft, so neither a lucky point estimate that did not pass the paired test
@@ -162,6 +162,36 @@ def running_best_svg(points, baselines, label, start=None):
                    f"<title>{html.escape(sid)}: LFR {_rate(v)}{what}</title></circle>")
     out.append("</svg>")
     return "".join(out)
+
+
+def interval_scale(intervals):
+    """(lo, hi) of the log axis that a table's interval strips share, from (low, high) rates, or None with no rate."""
+    rates = [v for pair in intervals for v in pair if _finite(v) and v > 0]
+    if not rates:
+        return None
+    lo, hi = math.log10(min(rates)), math.log10(max(rates))
+    pad = max((hi - lo) * 0.06, 0.03)
+    return lo - pad, hi + pad
+
+
+def interval_strip(rate, interval, band, scale, label):
+    """One table row's 95% interval as a line with a dot at its rate, over the reigning record's interval as a band.
+
+    The strip fills its cell, so the bands of neighbouring rows join into one. All lengths are percentages of the
+    cell. A rate of zero, which has no logarithm, sits at the left edge. ``band`` is None when no record is known."""
+    lo, hi = scale
+
+    def x(v):
+        return 0.0 if v <= 0 else min(100.0, max(0.0, 100 * (math.log10(v) - lo) / (hi - lo)))
+
+    a, b = (x(v) for v in interval)
+    shade = ""
+    if band:
+        c, d = (x(v) for v in band)
+        shade = f"<rect class=band x={c:.1f}% y=0 width={max(d - c, 0.5):.1f}% height=100% />"
+    return (f'<svg class=strip role=img aria-label="{html.escape(label)}">{shade}'
+            f"<line class=ci x1={a:.1f}% y1=50% x2={b:.1f}% y2=50% />"
+            f"<circle class=pt cx={x(rate):.1f}% cy=50% r=3.5 /></svg>")
 
 
 TIME_PAD_R = 24
