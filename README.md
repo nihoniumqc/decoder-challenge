@@ -29,7 +29,7 @@ Every circuit is a memory experiment from [`unitaryfoundation/qldpc-challenge`](
 | `qldpc-memory` | `[[130,14,6]]` lifted-product code | 0.003 | 6 | ranked | Relay-BP | Relay-BP `relay_n1_g010_bb` | 680 | 4,570 |
 | `qldpc-memory` | `[[90,4,9]]` code with weight-5 checks | 0.004 | 9 | ranked | not ranked | Relay-BP `relay_n1_g035_sf` | - | 1,900 |
 | `qldpc-memory` | `[[104,30,8]]` pair-partition code with weight-8 checks | 0.003 | 8 | ranked | not ranked | Relay-BP `relay_n1_g035_sf` | - | 740 |
-| `color-memory` | `[[37,1,7]]` triangular 2D color code | 0.003 | 7 | ranked | Relay-BP `relay_n10_g065_sf` | Relay-BP `relay_nconv1` | 680 | 4,500 |
+| `color-memory` | `[[37,1,7]]` triangular 2D color code | 0.003 | 7 | ranked | Relay-BP `relay_n10_g065_sf` | VibeLSD `vibelsd_l32_m1` | 1,310 | 8,780 |
 | correctness gate | single-fault checks on `[[25,1,5]]`, `[[30,4,6]]` and the declared tasks, and a 20-shot `[[72,12,6]]` smoke check | | | not ranked | | | | |
 
 A task can have two records, one per time category: the most accurate decoder within 10× serial BP+LSD-0's time (10x), and the most accurate within 1× (1x).

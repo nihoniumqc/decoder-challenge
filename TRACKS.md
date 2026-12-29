@@ -50,7 +50,7 @@ The surface-code models have their errors decomposed into edges, so matching dec
 | `surface-memory.49-1-7` | 9,400 | 9,000 s |
 | `qldpc-memory.102-8-6` | 560 | 9,000 s |
 | `qldpc-memory.130-14-6` | 680 | 9,000 s |
-| `color-memory.37-1-7` | 680 | 9,000 s |
+| `color-memory.37-1-7` | 1,310 | 9,000 s |
 | `qldpc-memory.72-12-6.1x` | 4,250 | 9,000 s |
 | `qldpc-memory.56-6-7.1x` | 4,430 | 9,000 s |
 | `qldpc-memory.48-4-7.1x` | 7,000 | 9,000 s |
@@ -59,7 +59,7 @@ The surface-code models have their errors decomposed into edges, so matching dec
 | `qldpc-memory.130-14-6.1x` | 4,570 | 9,000 s |
 | `qldpc-memory.90-4-9.1x` | 1,900 | 9,000 s |
 | `qldpc-memory.104-30-8.1x` | 740 | 9,000 s |
-| `color-memory.37-1-7.1x` | 4,500 | 9,000 s |
+| `color-memory.37-1-7.1x` | 8,780 | 9,000 s |
 
 A claimed task is decoded as 16 shards of this budget, pooled before the test, and so is a task on which a baseline holds the record. On any other task a baseline gets 4, in either time category, and an unclaimed task of any other entry gets one ([`RULES.md`](RULES.md), "How it runs").
 
@@ -130,7 +130,7 @@ Those v0.2 added, with the name of each setting in [`baselines/baselines.py`](ba
 | `qldpc-memory.130-14-6.1x` | Relay-BP | `relay_n1_g010_bb` |
 | `qldpc-memory.90-4-9.1x` | Relay-BP | `relay_n1_g035_sf` |
 | `qldpc-memory.104-30-8.1x` | Relay-BP | `relay_n1_g035_sf` |
-| `color-memory.37-1-7.1x` | Relay-BP | `relay_nconv1` |
+| `color-memory.37-1-7.1x` | VibeLSD | `vibelsd_l32_m1` |
 
 The board's task tables put the reigning record first, then any earlier records, newest first. The other valid entries follow under a "Not ranked" line, by LFR.
 
@@ -140,7 +140,7 @@ Before the freeze, the freeze measurements checked retuned baselines, Relay-BP, 
 
 Version 0.2.0 added four tasks on the `qldpc-memory` track and one on a new track, `color-memory` ([#215](https://github.com/unitaryfoundation/decoder-challenge/issues/215)). The circuits of the first four are read from the same commit as the v0.1 tasks', and [`suite/color_code.py`](suite/color_code.py) generates those of the color code. The four v0.1 tasks stay ranked with their v0.1 budgets, and gained a 1x record ([#240](https://github.com/unitaryfoundation/decoder-challenge/issues/240)).
 
-`[[90,4,9]]` is ranked at 1x only because its best 10x baseline fails on about 0.5% of shots, too few for a new decoder to show an improvement. The shot budgets of the first four codes come from timings in the worker container, and their starting baselines from a tuning run ([`scouting/v02/RANKED.md`](scouting/v02/RANKED.md)). Those of the color code are still drafts ([`scouting/v02/COLOR.md`](scouting/v02/COLOR.md), [#181](https://github.com/unitaryfoundation/decoder-challenge/issues/181)).
+`[[90,4,9]]` is ranked at 1x only because its best 10x baseline fails on about 0.5% of shots, too few for a new decoder to show an improvement. The shot budgets come from timings in the worker container, and the starting baselines from tuning runs ([`scouting/v02/RANKED.md`](scouting/v02/RANKED.md) for the first four codes, [`scouting/v02/COLOR.md`](scouting/v02/COLOR.md) for the color code, [#181](https://github.com/unitaryfoundation/decoder-challenge/issues/181)).
 
 On `surface-memory.49-1-7` the 1x category is not a contest for faster decoders. EBP + PyMatching, the best baseline there, takes about 0.09 times serial BP+LSD-0's time in the official v0.1 runs, so it is the first record in both categories ([#293](https://github.com/unitaryfoundation/decoder-challenge/issues/293)). What the 1x category adds is precision: 60,300 shots per basis and shard instead of 9,400, so it can detect smaller improvements. A decoder that takes between 1 and 10 times serial BP+LSD-0's time can only enter the 10x one.
 

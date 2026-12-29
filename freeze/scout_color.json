@@ -50,7 +50,7 @@
    "37-1-7": [0.003]
   },
   "decoders": {
-   "37-1-7": ["relay_n1_g035_bb", "relay_n30_g010_bb", "vibelsd_l32_m1", "vibelsd"]
+   "37-1-7": ["relay_n1_g065_bb", "relay_n10_g065_sf", "vibelsd_l32_m1"]
   }
  },
  "codes": {

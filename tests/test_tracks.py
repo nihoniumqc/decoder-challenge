@@ -225,7 +225,8 @@ def first_record(name):
 
 
 def label(setting):
-    return {"relaybp": "Relay-BP", "ebp_pymatching": "EBP+PyMatching"}.get(setting) or f"Relay-BP `{setting}`"
+    method = "VibeLSD" if setting.startswith("vibelsd") else "Relay-BP"
+    return {"relaybp": "Relay-BP", "ebp_pymatching": "EBP+PyMatching"}.get(setting) or f"{method} `{setting}`"
 
 
 def test_the_table_of_the_first_records_v0_2_added_matches_the_board():
