@@ -1752,8 +1752,25 @@ def test_the_preview_card_is_a_1200_by_630_png(tmp_path):
     png = (tmp_path / "out" / "og-image.png").read_bytes()
     assert png[:8] == b"\x89PNG\r\n\x1a\n" and struct.unpack(">II", png[16:24]) == (1200, 630)
     assert len(png) < 1_000_000
-    with pytest.raises(ValueError, match="no glyph"):
-        site_og_image._text(site_og_image._background(), "é", 0, 0, 9, 9, 1, (0, 0, 0))
+    assert site_og_image.og_image_png.__wrapped__() == png  # the same bytes in every build
+    with pytest.raises(ValueError, match="not supported"):
+        site_og_image._contours("M0 0C1 1 2 2 3 3Z")
+
+
+def test_the_preview_card_fills_shapes_exactly_and_by_the_nonzero_rule():
+    def pixels(contours):
+        rows = [bytearray(bytes(site_og_image.WHITE) * site_og_image.WIDTH) for _ in range(site_og_image.HEIGHT)]
+        site_og_image._fill(rows, contours, (0, 0, 0))
+        return lambda x, y: rows[y][3 * x]
+
+    def square(a, b, turn=1):
+        return [(a, a), (b, a), (b, b), (a, b)][::turn]
+
+    at = pixels([square(2, 10), square(4, 8, -1)])  # turned the other way, the inner square is a hole
+    assert (at(1, 5), at(2, 5), at(3, 5), at(5, 5), at(9, 9), at(10, 5)) == (255, 0, 0, 255, 0, 255)
+    at = pixels([square(2, 10), square(4, 8)])  # turned the same way, it is an overlap and stays filled
+    assert at(5, 5) == 0
+    assert pixels([square(2.5, 10)])(2, 5) in (127, 128)  # half a pixel is half covered
 
 
 def test_no_page_asks_another_server_for_fonts_and_a_plain_build_needs_no_network(tmp_path, monkeypatch):
@@ -1935,6 +1952,22 @@ def test_the_styles_that_keep_text_inside_its_box():
     # The shared look gives code a light background, which would hide the hero's light text.
     hero = css_rule(wide, "header.hero code")
     assert "color:inherit" in hero and "background:rgba(255,255,255,.14)" in hero
+
+
+def test_the_logo_is_valid_svg_and_drawn_once():
+    root = ET.fromstring(site_assets.FAVICON)
+    lit = [e for e in root.iter("{http://www.w3.org/2000/svg}g") if e.get("fill") == site_assets.HILITE]
+    assert [(int(c.get("cx")), int(c.get("cy"))) for g in lit for c in g] == list(site_assets.MARK_EVENTS)
+    # The path joins the two events, and every point of the 3 x 3 grid is on it, an event or a quiet check.
+    assert (site_assets.MARK_PATH[0], site_assets.MARK_PATH[-1]) == site_assets.MARK_EVENTS
+    assert {*site_assets.MARK_PATH, *site_assets.MARK_QUIET} == {(x, y) for x in (16, 32, 48) for y in (16, 32, 48)}
+
+
+def test_the_desktop_table_styles_are_written_once():
+    css = site_assets.CSS + site_assets.BOARD_CSS
+    wide = re.sub(r"@media[^{]*\{(?:[^{}]*\{[^{}]*\})*\s*\}", "", css)
+    for selector in ("table.board", "table.board th", "table.board td.num"):
+        assert len(re.findall(r"(?:^|[}\n])" + re.escape(selector) + r"\{", wide)) == 1, selector
 
 
 def test_every_class_in_the_stylesheet_is_used_by_the_site():
